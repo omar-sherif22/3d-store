@@ -1,0 +1,36 @@
+{
+  "name": "3d-store",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test",
+    "models": "node scripts/convert-models.mjs",
+    "garments": "node scripts/build-garments.mjs male && node scripts/build-garments.mjs female"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.28",
+    "@astryxdesign/theme-neutral": "^0.7.28",
+    "@fontsource-variable/radio-canada": "^5.3.1",
+    "@fontsource-variable/radio-canada-big": "^5.3.1",
+    "@stylexjs/stylex": "^0.19.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.28",
+    "@gltf-transform/cli": "^4.5.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "fbx2gltf": "^0.9.7-p1",
+    "vite": "^8.4.4",
+    "@gltf-transform/core": "^4.5.1"
+  },
+  "private": true
+}
