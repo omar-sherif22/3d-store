@@ -18,4 +18,7 @@
   --font-outlier: var(--font-display);
   --radius-card: 14px; --radius-pill: 999px; --radius-control: 10px; --color-mark-text: oklch(48% 0.13 42); --color-room: oklch(78% 0.02 135); --rule-hair: 1px; --shadow-card: none;
   --tracking-display: -0.035em; --display-weight: 700;
+  /* the studio wall in the women's photos, sampled down the left and right edge of the picture */
+  --studio-floor: #d9ccbb;
+  --studio: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAYCAIAAABfmbuOAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAnklEQVQImRXIyQqCUAAF0Pv/SAQt2rQIskEaTFDzOaHhQ3vOOOIYfUm4OnAQG3xNJWT2ufVlFO9rxzRU9DHEOhr/OSUW2kCaUnthzuwlv7mNit7nzELhCnNqIreOU2wgIfsxImDybogUUHHbhwq826ZnKpzLqmMKrBM3hC/oPDcm+kIbyHCEdemJCMmhDVRUgdrFJuqPNuUuGkZ+Jf0DBOptJZ01jJgAAAAASUVORK5CYII=);
 }
