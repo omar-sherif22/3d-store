@@ -1,29 +1,30 @@
 import { useState } from 'react';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { ChevronDown } from 'lucide-react';
 import { KINDS, productsFor } from './data/catalog.js';
 import { Card } from './parts.jsx';
+import { isTrying } from './store.js';
+import { Button, Segmented } from './ui.jsx';
 
 const SORTS = { featured: null, low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price };
+const go = (kind) => { location.hash = `#/shop${kind === 'all' ? '' : `/${kind}`}`; };
 
-export default function Shop({ sex }) {
-  const [kind, setKind] = useState('all'), [style, setStyle] = useState('any'), [sort, setSort] = useState('featured');
+export default function Shop({ kind, shop: { sex, outfit } }) {
+  const [style, setStyle] = useState('any'), [sort, setSort] = useState('featured');
   const all = productsFor(sex), patterned = all.some((p) => p.pattern);
   const list = all.filter((p) => (kind === 'all' || p.kind === kind) && (!patterned || style === 'any' || (style === 'plain') === !p.pattern));
   if (SORTS[sort]) list.sort(SORTS[sort]);
   return (
     <main className="container shop">
-      <h1>Shop</h1>
+      <h1>{kind === 'all' ? 'Shop' : KINDS[kind].name}</h1>
       <div className="filters">
-        <SegmentedControl label="Type" value={kind} onChange={setKind} size="lg">
-          <SegmentedControlItem value="all" label="All" />{Object.entries(KINDS).map(([id, k]) => <SegmentedControlItem key={id} value={id} label={k.name} />)}
-        </SegmentedControl>
-        {patterned && <SegmentedControl label="Style" value={style} onChange={setStyle} size="lg">
-          <SegmentedControlItem value="any" label="Any style" /><SegmentedControlItem value="plain" label="Plain" /><SegmentedControlItem value="pattern" label="Patterned" />
-        </SegmentedControl>}
-        <label className="sort">Sort by<select value={sort} onChange={(e) => setSort(e.target.value)}><option value="featured">Featured</option><option value="low">Price, low to high</option><option value="high">Price, high to low</option></select></label>
+        <Segmented label="Type" value={kind} onChange={go} options={[['all', 'All'], ...Object.entries(KINDS).map(([id, k]) => [id, k.name])]} />
+        {patterned && <Segmented label="Style" value={style} onChange={setStyle} options={[['any', 'Any style'], ['plain', 'Plain'], ['pattern', 'Patterned']]} />}
+        <label className="sort">Sort by<span><select value={sort} onChange={(e) => setSort(e.target.value)}><option value="featured">Featured</option><option value="low">Price, low to high</option><option value="high">Price, high to low</option></select><ChevronDown aria-hidden="true" /></span></label>
       </div>
+      <h2 className="visually-hidden">Products</h2>
       <p className="visually-hidden" role="status">{list.length} products</p>
-      <div className="cards" data-few={all.length < 4 || undefined}>{list.map((p) => <Card key={p.id} product={p} sex={sex} />)}</div>
+      {list.length ? <div className="cards" data-few={all.length < 4 || undefined}>{list.map((p) => <Card key={p.id} product={p} sex={sex} selected={isTrying(outfit, sex, p.id)} />)}</div>
+        : <div className="nothing"><p>Nothing matches these filters.</p><Button variant="secondary" onClick={() => { go('all'); setStyle('any'); }}>Show everything</Button></div>}
     </main>
   );
 }

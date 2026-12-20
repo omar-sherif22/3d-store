@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@astryxdesign/core/Button';
-import { Collapsible } from '@astryxdesign/core/Collapsible';
-import { NumberInput } from '@astryxdesign/core/NumberInput';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Slider } from '@astryxdesign/core/Slider';
-import { TextInput } from '@astryxdesign/core/TextInput';
+import { ChevronDown, Maximize, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import { BODY_LIMITS, BODY_TYPES } from './data/body-model.js';
-import { KINDS, PRINT_MAX, PRINT_PLACES, cleanPrint, colorsOf, price, productOf, slotOf } from './data/catalog.js';
+import { PRINT_MAX, PRINT_PLACES, cleanPrint, colorsOf, price, productOf, slotOf } from './data/catalog.js';
 import { IS_SAMPLE_DATA, SIZES, SIZE_GUIDE, SIZE_NAMES } from './data/sizes.js';
-import { checkFit, recommend } from './fit.js';
-import { PhotoStage, Sign, Stage, Tray } from './parts.jsx';
-import { colorName, getViewer, newItem, still } from './store.js';
+import { checkFit, recommend, span } from './fit.js';
+import { OutfitPicker, PhotoStage, Stage, YourSize } from './parts.jsx';
+import { MODEL_PHOTO, colorName, getViewer, newItem, still } from './store.js';
+import { Button, Dial, Field, IconButton, Segmented } from './ui.jsx';
 
 const roomText = (a) => { const n = Math.abs(a.room).toFixed(0); return a.area === 'length' ? (n < 1 ? 'Ideal length' : `${n} cm ${a.room < 0 ? 'shorter' : 'longer'} than ideal`) : (n < 1 ? 'Same as your body' : `${n} cm ${a.room < 0 ? 'smaller than you' : 'of room'}`); };
-const span = ([a, b]) => (b === Infinity ? `${a}+` : `${a}–${b}`);
 const VIEWS = [['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['right', 'Right side']];
 
 export default function Product({ id, step, shop }) {
@@ -37,32 +32,27 @@ export default function Product({ id, step, shop }) {
 
   return (
     <main className="product" data-photos={!in3D || undefined}>
-      {!in3D ? <section className="stage" aria-label="The outfit"><PhotoStage outfit={outfit} /><Tray shop={shop} onPick={wear} /></section> : <section className="stage" aria-label="3D model">
-        <Stage shop={shop} onView={seen} label={`${sex === 'male' ? 'Male' : 'Female'} model, ${look.height} cm tall${item && !onBody ? `, wearing the ${product.name} in size ${size}` : ''}. Drag to rotate.`}>
+      {!in3D ? <section className="stage" aria-label={onBody ? 'The model' : 'The outfit'} data-figure={onBody || undefined}>{onBody ? <img className="figure" {...MODEL_PHOTO} /> : <><div className="photo-room"><PhotoStage outfit={outfit} /></div><OutfitPicker shop={shop} onPick={wear} /></>}</section> : <section className="stage" aria-label="3D model">
+        <Stage shop={shop} onView={seen} label={`${sex === 'male' ? 'Male' : 'Female'} model, ${look.height} cm tall${item && !onBody ? `, wearing the ${product.name} in size ${size}` : ''}. Drag or use the arrow keys to rotate.`}>
           {status === 'ready' && item && !onBody && !apart && <Callouts fit={fit} />}
           {status === 'ready' && !touched && <p className="hint" aria-hidden="true">Drag to rotate</p>}
         </Stage>
         <div className="controls">
-          <div role="group" aria-label="Camera angle">{VIEWS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => viewer.current?.view(v)}>{label}</button>)}</div>
-          <div role="group" aria-label="Zoom">
-            <button type="button" aria-label="Zoom out" onClick={() => viewer.current?.zoom(-1)}><Sign /></button>
-            <button type="button" aria-label="Zoom in" onClick={() => viewer.current?.zoom(1)}><Sign plus /></button>
-          </div>
+          <div role="group" aria-label="Camera angle">{VIEWS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} disabled={status !== 'ready'} onClick={() => viewer.current?.view(v)}>{label}</button>)}</div>
+          <div role="group" aria-label="Rotate and zoom">{[['Rotate left', RotateCcw, (v) => v.turn(-1)], ['Rotate right', RotateCw, (v) => v.turn(1)], ['Zoom out', Minus, (v) => v.zoom(-1)], ['Zoom in', Plus, (v) => v.zoom(1)], ['Reset the view', Maximize, (v) => v.reset()]].map(([label, icon, run]) => <IconButton key={label} label={label} icon={icon} disabled={status !== 'ready'} onClick={() => viewer.current && run(viewer.current)} />)}</div>
         </div>
         {!onBody && status === 'ready' && (
           <div className="stage-actions">
-            {outfit.top && productOf(outfit.top.id).kind === 'hoodie' && !apart && <button type="button" aria-pressed={hood} onClick={() => setHood(!hood)}>{hood ? 'Put hood down' : 'Put hood up'}</button>}
-            <button type="button" aria-pressed={apart} onClick={() => split(!apart)}>{apart ? 'Put back together' : 'Take apart'}</button>
+            {outfit.top && productOf(outfit.top.id).kind === 'hoodie' && !apart && <Button aria-pressed={hood} onClick={() => setHood(!hood)}>{hood ? 'Put hood down' : 'Put hood up'}</Button>}
+            <Button aria-pressed={apart} onClick={() => split(!apart)}>{apart ? 'Put back together' : 'Take apart'}</Button>
           </div>
         )}
       </section>}
 
       <aside className="panel">
-        <SegmentedControl label="Step" value={onBody ? 'body' : 'piece'} onChange={(s) => { location.hash = `#/product/${id}${s === 'body' ? '/body' : ''}`; }} size="lg" layout="fill">
-          <SegmentedControlItem value="piece" label="This piece" /><SegmentedControlItem value="body" label="Your body" />
-        </SegmentedControl>
+        <Segmented label="Step" value={onBody ? 'body' : 'piece'} onChange={(s) => { location.hash = `#/product/${id}${s === 'body' ? '/body' : ''}`; }} options={[['piece', 'This piece'], ['body', 'Your body']]} />
 
-        {onBody ? <YourBody shop={shop} best={best} product={product} /> : (
+        {onBody ? <YourBody shop={shop} product={product} /> : (
           <div className="sheet">
             <div className="title"><h1>{product.name}</h1><strong>{price(product.price)}</strong><p>{product.text}</p></div>
 
@@ -73,32 +63,28 @@ export default function Product({ id, step, shop }) {
 
             <fieldset className="sizes">
               <legend>Size</legend>
-              {SIZE_NAMES.map((s) => {
+              {SIZE_NAMES[sex].map((s) => {
                 const g = SIZE_GUIDE[sex][s];
-                return <label key={s} data-best={s === best.size || undefined}><input type="radio" name="size" checked={s === size} onChange={() => change({ size: s === best.size ? null : s })} /><strong>{s}</strong><small>{span(g.height)} cm</small><small>{span(g.weight)} kg</small></label>;
+                return <label key={s} data-best={(look.known && s === best.size) || undefined}><input type="radio" name="size" checked={s === size} onChange={() => change({ size: s === best.size ? null : s })} /><strong>{s}</strong><small>{span(g.height)} cm</small><small>{span(g.weight)} kg</small></label>;
               })}
-              <p className="best">Best for you: <strong>{best.size}</strong>{best.note && <span>{best.note}.</span>}</p>
-              <p className="small">{look.height} cm, {look.weight} kg, {look.type} body. <a href={`#/product/${id}/body`}>Change</a></p>
             </fieldset>
 
+            <YourSize shop={shop} product={product} />
+
             <table className="fit" aria-live="polite">
-              <caption>How size {size} fits you</caption>
+              <caption>How size {size} fits {look.known ? 'you' : `at ${look.height} cm and ${look.weight} kg`}</caption>
               <thead className="visually-hidden"><tr><th scope="col">Area</th><th scope="col">Room</th><th scope="col">Fit</th></tr></thead>
               <tbody>{fit.map((a) => <tr key={a.area}><th scope="row">{a.name}</th><td>{roomText(a)}</td><td data-fit={a.verdict}>{a.verdict}</td></tr>)}</tbody>
             </table>
 
             <div className="personal">
-              <TextInput label="Your initials or name" description={`Printed on the fabric, up to ${PRINT_MAX} characters.${in3D ? '' : ' Not shown in the photo.'}`} size="lg" width="100%" value={print.text} onChange={(t) => change({ print: cleanPrint(t) ? { ...print, text: cleanPrint(t) } : null })} isOptional hasClear />
-              {print.text.trim() && slot === 'top' && (
-                <div className="places" role="radiogroup" aria-label="Where to print it">
-                  {PRINT_PLACES.top.map(([place, label]) => <label key={place}><input type="radio" name="place" checked={print.place === place} onChange={() => { change({ print: { ...print, place } }); if (in3D) viewer.current?.view(place === 'back' ? 'back' : 'front'); }} />{label}</label>)}
-                </div>
-              )}
+              <Field label="Your initials or name (optional)" helper={`Printed on the fabric, up to ${PRINT_MAX} characters.${in3D ? '' : ' Not shown in the photo.'}`} autoComplete="off" value={print.text} onChange={(e) => { const text = cleanPrint(e.target.value); change({ print: text ? { ...print, text } : null }); }} />
+              {print.text.trim() && slot === 'top' && <Segmented label="Where to print it" value={print.place} onChange={(place) => { change({ print: { ...print, place } }); if (in3D) viewer.current?.view(place === 'back' ? 'back' : 'front'); }} options={PRINT_PLACES.top} />}
             </div>
 
-            <div className="buy"><Button variant="primary" size="lg" width="100%" label={`Add to bag, ${price(product.price)}`} onClick={() => shop.addToBag({ ...done, size, sex, print: done.print?.text.trim() ? { ...done.print, text: done.print.text.trim() } : null })} /></div>
+            <div className="buy"><Button size="lg" className="wide" disabled={product.soldOut} onClick={() => shop.addToBag({ ...done, size, sex, print: done.print?.text.trim() ? { ...done.print, text: done.print.text.trim() } : null })}>{product.soldOut ? 'Out of stock' : `Add to bag, ${price(product.price)}`}</Button></div>
 
-            <Collapsible trigger="Size guide" defaultIsOpen={false}><SizeGuide sex={sex} product={product} size={size} /></Collapsible>
+            <details className="fold"><summary>Size guide<ChevronDown aria-hidden="true" /></summary><SizeGuide sex={sex} product={product} size={size} /></details>
             {in3D && (item ? <button type="button" className="text-button" onClick={() => { split(false); setHood(false); setOutfit((o) => ({ ...o, [slot]: null })); }}>Take it off</button>
               : <button type="button" className="text-button" onClick={() => change({})}>Put it on</button>)}
             {other && <p className="small">Worn with the <a href={`#/product/${other.id}`}>{productOf(other.id).name}</a>.</p>}
@@ -109,27 +95,27 @@ export default function Product({ id, step, shop }) {
   );
 }
 
-function YourBody({ shop, best, product }) {
-  const { sex, look, setLook } = shop;
+// Height, weight and body type. They shape the 3D model (men) and decide the size (everyone).
+function YourBody({ shop, product }) {
+  const { sex, look, setLook, status } = shop, in3D = sex === 'male', [gaps, setGaps] = useState({});
   return (
     <div className="sheet">
       <div><h1>Your body</h1><p className="muted">No measuring. We work out the rest from typical body proportions.</p></div>
-      {[['height', 'Height', 'cm'], ['weight', 'Weight', 'kg']].map(([key, label, unit]) => (
-        <div className="dial" key={key}>
-          <NumberInput label={label} units={unit} min={BODY_LIMITS[key][0]} max={BODY_LIMITS[key][1]} size="lg" width="100%" value={look[key]} onChange={(n) => Number.isFinite(n) && setLook({ [key]: n })} />
-          <Slider label={`${label} slider`} isLabelHidden valueDisplay="none" min={BODY_LIMITS[key][0]} max={BODY_LIMITS[key][1]} value={look[key]} formatValue={(n) => `${n} ${unit}`} onChange={(n) => setLook({ [key]: n })} width="100%" />
-        </div>
-      ))}
-      <fieldset className="bodies">
-        <legend>Body</legend>
-        {BODY_TYPES.map((t) => (
-          <label key={t.id}><input type="radio" name="body" checked={look.type === t.id} onChange={() => setLook({ type: t.id })} />
-            {sex === 'male' && <img src={still(`male-body-${t.id}`)} alt="" width="400" height="400" />}<strong>{t.name}</strong><small>{t.note}</small></label>
+      <fieldset className="body-controls" disabled={in3D && (status === 'idle' || status === 'loading')}>
+        <legend className="visually-hidden">Height, weight and body type</legend>
+        {[['height', 'Height', 'cm'], ['weight', 'Weight', 'kg']].map(([key, label, unit]) => (
+          <Dial key={sex + key} label={label} unit={unit} limits={BODY_LIMITS[key]} value={look[key]} onChange={(n) => setLook({ [key]: n })} onGap={(on) => setGaps((g) => ({ ...g, [key]: on }))} />
         ))}
+        {in3D ? (
+          <fieldset className="bodies" role="radiogroup">
+            <legend>Body type</legend>
+            {BODY_TYPES.map((t) => <label key={t.id}><input type="radio" name="body" checked={look.type === t.id} onChange={() => setLook({ type: t.id })} /><img src={still(`male-body-${t.id}`)} alt="" width="400" height="400" /><strong>{t.name}</strong><small>{t.note}</small></label>)}
+          </fieldset>
+        ) : <Segmented label="Body type" showLabel value={look.type} onChange={(type) => setLook({ type })} options={BODY_TYPES.map((t) => [t.id, t.name])} />}
+        <p className="small">{in3D ? 'The model is a close approximation, not a scan of you.' : 'Your size updates live. The model photo stays the same.'}</p>
       </fieldset>
-      <p className="best" aria-live="polite">Your size in {KINDS[product.kind].name.toLowerCase()}: <strong>{best.size}</strong>{best.note && <span>{best.note}.</span>}</p>
-      <a className="button wide" href={`#/product/${product.id}`}>Try on the {product.name}</a>
-      <p className="small">{sex === 'male' ? 'The model is a close approximation, not a scan of you.' : 'The photo stays the same in every size. Your size and the fit notes change with your body.'}</p>
+      <div className="dock"><YourSize shop={shop} product={product} blank={Object.values(gaps).some(Boolean)} action={false} /></div>
+      <Button size="lg" className="wide" href={`#/product/${product.id}`} onClick={() => setLook({})}>Try on the {product.name}</Button>
     </div>
   );
 }
@@ -140,11 +126,11 @@ function SizeGuide({ sex, product, size }) {
     <div className="guide">
       <table><caption>{sex === 'male' ? 'Men' : 'Women'}, by height and weight</caption>
         <thead><tr><th scope="col">Size</th><th scope="col">Height</th><th scope="col">Weight</th></tr></thead>
-        <tbody>{SIZE_NAMES.map((s) => <Row key={s} s={s}><td>{guide[s].height[1] === Infinity ? `${guide[s].height[0]} cm and up` : `${span(guide[s].height)} cm`}</td><td>{span(guide[s].weight)} kg</td></Row>)}</tbody></table>
+        <tbody>{SIZE_NAMES[sex].map((s) => <Row key={s} s={s}><td>{guide[s].height[1] === Infinity ? `${guide[s].height[0]} cm and up` : `${span(guide[s].height)} cm`}</td><td>{span(guide[s].weight)} kg</td></Row>)}</tbody></table>
       <div className="wide-table" tabIndex={0} role="region" aria-label="Garment measurements">
         <table><caption>The garment itself, in cm.{IS_SAMPLE_DATA && <strong> Sample data, not final sizes.</strong>}</caption>
           <thead><tr><th scope="col">Size</th>{areas.map((a) => <th key={a} scope="col">{a[0].toUpperCase() + a.slice(1)}</th>)}</tr></thead>
-          <tbody>{SIZE_NAMES.map((s) => <Row key={s} s={s}>{areas.map((a) => <td key={a}>{rows[s][a]}</td>)}</Row>)}</tbody></table>
+          <tbody>{SIZE_NAMES[sex].map((s) => <Row key={s} s={s}>{areas.map((a) => <td key={a}>{rows[s][a]}</td>)}</Row>)}</tbody></table>
       </div>
     </div>
   );

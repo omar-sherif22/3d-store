@@ -1,6 +1,7 @@
 import { SIZES, SIZE_NAMES, SIZE_GUIDE, FIT_RANGES, IDEAL_LENGTH } from './data/sizes.js';
 
 export const AREA_NAMES = { chest: 'Chest', waist: 'Waist', hips: 'Hips', length: 'Length', shoulder: 'Shoulders' };
+export const span = ([a, b]) => (b === Infinity ? `${a}+` : `${a}–${b}`);
 
 export function checkFit(sex, product, size, body) {
   const g = SIZES[sex][product][size];
@@ -11,29 +12,32 @@ export function checkFit(sex, product, size, body) {
     return { area, name: AREA_NAMES[area], room, min, max, verdict: room < min ? 'Tight' : room > max ? 'Loose' : 'Good fit' };
   });
 }
+// The same facts as one short line.
+export function fitNote(fit) {
+  const off = (verdict) => fit.filter((a) => a.verdict === verdict).map((a) => a.name.toLowerCase()).join(' and '), parts = [['Tight', off('Tight')], ['Loose', off('Loose')]].filter((p) => p[1]);
+  return parts.length ? `${parts.map(([v, areas], i) => `${i ? v.toLowerCase() : v} at the ${areas}`).join(', ')}.` : 'A good fit all over.';
+}
 
 // Which sizes a height or weight belongs to. The ranges overlap, so it can be two.
 const sizesFor = (sex, key, v) => {
-  const hit = SIZE_NAMES.map((_, i) => i).filter((i) => v >= SIZE_GUIDE[sex][SIZE_NAMES[i]][key][0] && v <= SIZE_GUIDE[sex][SIZE_NAMES[i]][key][1]);
-  return hit.length ? hit : [v < SIZE_GUIDE[sex].S[key][0] ? 0 : SIZE_NAMES.length - 1];
+  const names = SIZE_NAMES[sex], guide = SIZE_GUIDE[sex], hit = names.map((_, i) => i).filter((i) => v >= guide[names[i]][key][0] && v <= guide[names[i]][key][1]);
+  return hit.length ? hit : [v < guide[names[0]][key][0] ? 0 : names.length - 1];
 };
-// The size for a height and weight, plus one short line when it is a compromise. Weight decides the width, height the length.
+// The size for a height, weight and body type, and why. Weight decides the width, height the length.
+// `sure` is false when no size really matches the numbers.
 export function recommend(sex, product, body) {
-  const W = sizesFor(sex, 'weight', body.weight), H = sizesFor(sex, 'height', body.height), both = W.filter((i) => H.includes(i)), last = SIZE_NAMES.length - 1, g = SIZE_GUIDE[sex];
-  let i = both[0] ?? (H[0] > W.at(-1) ? W.at(-1) : W[0]);
+  const names = SIZE_NAMES[sex], g = SIZE_GUIDE[sex], last = names.length - 1, fits = (n) => checkFit(sex, product, names[n], body);
+  const W = sizesFor(sex, 'weight', body.weight), H = sizesFor(sex, 'height', body.height), both = W.filter((i) => H.includes(i));
+  let i = both[0] ?? (H[0] > W.at(-1) ? W.at(-1) : W[0]), why = '', sure = true;
   if (both.length > 1) { // between two sizes: nearest one, by weight
-    const lo = g[SIZE_NAMES[both[1]]].weight[0], hi = g[SIZE_NAMES[both[0]]].weight[1]; i = body.weight > (lo + hi) / 2 ? both[1] : both[0];
+    const lo = g[names[both[1]]].weight[0], hi = g[names[both[0]]].weight[1]; i = body.weight > (lo + hi) / 2 ? both[1] : both[0];
   }
   if (body.type === 'slim' && W.length > 1) i = W[0];
-  let note = '';
-  if (body.type === 'muscular' && product !== 'pants') {
-    const tight = (n) => SIZES[sex][product][SIZE_NAMES[n]].shoulder - body.shoulder < FIT_RANGES[sex][product].shoulder[0];
-    if (i < last && tight(i)) { i++; note = 'One size up, for your shoulders'; }
-  }
-  const size = SIZE_NAMES[i];
-  if (i < H[0]) note = `${size} fits your width, it may be a bit short`;
-  else if (i > H.at(-1) && !note) note = `${size} fits your width, it may be a bit long`;
-  if (body.weight > g.XXL.weight[1]) note = 'XXL is our largest size, it may be tight';
-  else if (body.weight < g.S.weight[0]) note = 'S is our smallest size, it may be loose';
-  return { size, note };
+  if (body.type === 'muscular' && product !== 'pants' && i < last && fits(i).find((a) => a.area === 'shoulder').verdict === 'Tight') { i++; why = 'One size up, for your shoulders.'; }
+  if (i < H[0] || (i > H.at(-1) && !why)) { why = `${names[i]} fits your width, it may be a bit ${i < H[0] ? 'short' : 'long'}.`; sure = false; }
+  // women: a slim body that leaves this size loose takes the one below, if that one fits everywhere
+  if (sex === 'female' && body.type === 'slim' && sure && i > 0 && fits(i).some((a) => a.verdict === 'Loose') && fits(i - 1).every((a) => a.verdict === 'Good fit')) { i--; why = 'One size down, because you are slim.'; }
+  if (body.weight > g[names[last]].weight[1]) { why = `${names[last]} is our largest size, it may be tight.`; sure = false; }
+  else if (body.weight < g[names[0]].weight[0]) { why = `${names[0]} is our smallest size, it may be loose.`; sure = false; }
+  return { size: names[i], why: why || `${names[i]} is made for ${span(g[names[i]].height)} cm and ${span(g[names[i]].weight)} kg.`, sure };
 }

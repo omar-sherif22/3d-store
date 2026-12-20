@@ -14,7 +14,7 @@
 // ============================================================================
 export const IS_SAMPLE_DATA = true;
 
-export const SIZE_NAMES = ['S', 'M', 'L', 'XL', 'XXL'];
+export const SIZE_NAMES = { male: ['S', 'M', 'L', 'XL', 'XXL'], female: ['XS', 'S', 'M', 'L', 'XL'] };
 
 export const SIZES = {
   male: {
@@ -42,25 +42,25 @@ export const SIZES = {
   },
   female: {
     tee: {
+      XS:  { chest: 81, waist: 73, length: 52, sleeve: 18, shoulder: 34 },
       S:   { chest: 87, waist: 79, length: 54, sleeve: 19, shoulder: 36 },
       M:   { chest: 94, waist: 86, length: 56, sleeve: 20, shoulder: 38 },
       L:   { chest: 100, waist: 92, length: 58, sleeve: 21, shoulder: 40 },
       XL:  { chest: 108, waist: 100, length: 60, sleeve: 22, shoulder: 41 },
-      XXL: { chest: 116, waist: 108, length: 62, sleeve: 23, shoulder: 43 },
     },
     hoodie: {
+      XS:  { chest: 89, waist: 83, length: 53, sleeve: 53, shoulder: 35 },
       S:   { chest: 95, waist: 89, length: 55, sleeve: 54, shoulder: 37 },
       M:   { chest: 102, waist: 96, length: 57, sleeve: 55, shoulder: 39 },
       L:   { chest: 108, waist: 102, length: 59, sleeve: 56, shoulder: 41 },
       XL:  { chest: 116, waist: 110, length: 61, sleeve: 57, shoulder: 42 },
-      XXL: { chest: 124, waist: 118, length: 63, sleeve: 58, shoulder: 44 },
     },
     pants: {
+      XS:  { waist: 62, hips: 86, length: 94, inseam: 67 },
       S:   { waist: 69, hips: 92, length: 97, inseam: 70 },
       M:   { waist: 76, hips: 98, length: 100, inseam: 73 },
       L:   { waist: 83, hips: 105, length: 103, inseam: 76 },
       XL:  { waist: 91, hips: 112, length: 105, inseam: 78 },
-      XXL: { waist: 100, hips: 120, length: 107, inseam: 80 },
     },
   },
 };
@@ -77,11 +77,11 @@ export const SIZE_GUIDE = {
     XXL: { height: [183, UP],  weight: [93, 110] },
   },
   female: {
+    XS:  { height: [145, 153], weight: [40, 47] },
     S:   { height: [150, 160], weight: [45, 55] },
     M:   { height: [157, 167], weight: [53, 63] },
     L:   { height: [163, 172], weight: [61, 72] },
-    XL:  { height: [167, 177], weight: [70, 82] },
-    XXL: { height: [172, UP],  weight: [80, 95] },
+    XL:  { height: [167, UP],  weight: [70, 82] },
   },
 };
 

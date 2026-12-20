@@ -246,7 +246,7 @@ class Character {
     const first = !w.printKey, draw = () => {
       if (!print) return;
       const c = (w.canvas ??= Object.assign(document.createElement('canvas'), { width: 1024, height: 256 })), g = c.getContext('2d');
-      const font = (px) => `700 ${px}px "Radio Canada Big Variable", sans-serif`;
+      const font = (px) => `700 ${px}px Manrope, sans-serif`;
       g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 256); g.font = font(230); g.font = font(Math.min(230, (230 * 1000) / g.measureText(print.text).width));
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(print.text, 512, 136);
       if (!w.u.uPrint.value) { w.u.uPrint.value = new THREE.CanvasTexture(c); w.u.uPrint.value.anisotropy = 8; }

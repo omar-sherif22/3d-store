@@ -98,6 +98,14 @@ export class Viewer {
     this.goal = { theta: this.goal?.theta ?? sph.theta, phi: this.goal?.phi ?? sph.phi, dist, y: this.tall * lerp(0.51, 0.68, 1 - smoothstep(dist, near, far)) };
   }
 
+  turn(dir) { // an eighth of a turn, from the buttons or the arrow keys
+    const sph = this.#spherical(), g = this.goal;
+    this.goal = { theta: (g?.theta ?? sph.theta) + dir * rad(45), phi: g?.phi ?? sph.phi, dist: g?.dist ?? sph.radius, y: g?.y ?? this.controls.target.y };
+    if (this.still) { this.#place(this.goal); this.goal = null; }
+    this.angle = null; this.onView?.(null);
+  }
+  reset() { this.zoomed = false; this.view('front'); }
+
   // ----- light -----
   #light(dt) {
     const { mood } = this, m = this.room.mood;

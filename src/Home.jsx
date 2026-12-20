@@ -1,38 +1,44 @@
 import { useEffect, useRef } from 'react';
 import { PRODUCTS, price, productOf, productsFor, slotOf } from './data/catalog.js';
 import { SCENES, shotAt, visibility } from './film.js';
-import { getViewer, newItem, photo, still } from './store.js';
-import { Card, PhotoStage, Stage, Tray } from './parts.jsx';
+import { MODEL_PHOTO, getViewer, isTrying, newItem, still } from './store.js';
+import { Card, OutfitPicker, PhotoStage, Stage, YourSize } from './parts.jsx';
+import { Button } from './ui.jsx';
 
 export default function Home(props) {
-  const { sex } = props.shop, rack = sex === 'male' ? PRODUCTS.slice(3, 7) : productsFor(sex);
+  const { sex, outfit } = props.shop, rack = sex === 'male' ? PRODUCTS.slice(3, 7) : productsFor(sex);
   return (
     <main>
       {sex === 'male' ? <Film {...props} /> : <Look {...props} />}
       <section className="container more">
-        <div className="more-head"><h2>New on the rack</h2><a href="#/shop">See everything</a></div>
-        <div className="cards" data-few={rack.length < 4 || undefined}>{rack.map((p) => <Card key={p.id} product={p} sex={sex} />)}</div>
+        <div className="more-head"><h2>New on the rack</h2><Button variant="ghost" href="#/shop">See everything</Button></div>
+        <div className="cards" data-few={rack.length < 4 || undefined}>{rack.map((p) => <Card key={p.id} product={p} sex={sex} selected={isTrying(outfit, sex, p.id)} />)}</div>
       </section>
     </main>
   );
 }
 
-// Women: the photo, what she wears, and one more look that fades in on scroll.
-function Look({ shop, setActive }) {
+// Women: the model, then the outfit to play with.
+function Look({ shop, active, setActive }) {
+  const product = productOf(active);
   return (
     <>
-      <section className="look" aria-label="The outfit">
-        <div className="look-title">
+      <section className="hero" aria-label="Welcome">
+        <div className="hero-text">
           <h1>See it on your body first.</h1>
           <p>Give your height and weight, and get your size in every piece.</p>
-          <a className="button" href={`#/product/${shop.outfit.top.id}/body`}>Try it on me</a>
+          <div className="actions"><Button size="lg" href={`#/product/${shop.outfit.top.id}/body`}>Try it on</Button><Button size="lg" variant="ghost" href="#/shop">Shop all</Button></div>
         </div>
-        <PhotoStage outfit={shop.outfit} />
-        <Tray shop={shop} named onPick={setActive} />
+        <img {...MODEL_PHOTO} fetchPriority="high" />
       </section>
-      <section className="look-more container">
-        <img src={photo('white-beige')} alt="Model wearing the white tee with beige pants" width="648" height="864" loading="lazy" />
-        <div><h2>Height and weight. That is all.</h2><p>Pick slim, regular or muscular, and see where each size is tight, good or loose on you. No tape measure.</p><a className="button" href="#/shop">Shop the collection</a></div>
+      <section className="try container" aria-labelledby="try-title">
+        <PhotoStage outfit={shop.outfit} />
+        <div className="try-side">
+          <div><h2 id="try-title">Put an outfit together.</h2><p className="muted">Pick a top and pants, and see them on the model.</p></div>
+          <OutfitPicker shop={shop} onPick={setActive} />
+          <YourSize shop={shop} product={product} />
+          <Button size="lg" href={`#/product/${product.id}`}>See the {product.name}</Button>
+        </div>
       </section>
     </>
   );
@@ -66,7 +72,7 @@ function Film({ shop, active, setActive }) {
             <div className="hero-title">
               <h1>See it on your body first.</h1>
               <p>Give your height and weight, then try every size in 3D.</p>
-              <a className="button" href={`#/product/${active}/body`}>Try it on me</a>
+              <Button size="lg" href={`#/product/${active}/body`}>Try it on</Button>
             </div>
             <div className="hero-product" aria-live="polite" key={active}>
               <h2>{product.name}</h2><p>{price(product.price)}</p>
@@ -79,7 +85,7 @@ function Film({ shop, active, setActive }) {
           <div {...text(1)}><h2>Height and weight. That is all.</h2><p>Pick slim, regular or muscular, and the model takes your shape. No tape measure.</p></div>
           <div {...text(2)}><h2>See how the fabric sits.</h2><p>A small size pulls and wrinkles. A large one hangs loose.</p></div>
           <div {...text(3)}><h2>Check the back before you buy.</h2><p>Turn the model any way you like, up close or head to toe.</p></div>
-          <div {...text(4)}><h2>Every piece, on its own.</h2><a className="button" href="#/shop">Shop the collection</a></div>
+          <div {...text(4)}><h2>Every piece, on its own.</h2><Button size="lg" variant="secondary" href="#/shop">Shop the collection</Button></div>
         </div>
       </section>
   );
