@@ -67,7 +67,7 @@ function Film({ shop, active, setActive }) {
   return (
       <section className="film" ref={film} aria-label="The collection in 3D">
         <div className="film-view">
-          <Stage shop={shop} film label={`${sex === 'male' ? 'Male' : 'Female'} model wearing the ${product.name}`} />
+          <Stage shop={shop} film label="Male model in a casual suit" />
           <div {...text(0)}>
             <div className="hero-title">
               <h1>See it on your body first.</h1>
@@ -82,8 +82,8 @@ function Film({ shop, active, setActive }) {
               {PRODUCTS.map((p) => <button key={p.id} type="button" aria-pressed={active === p.id} aria-label={`${p.name}, ${price(p.price)}`} onClick={() => swap(p)}><img src={still(`${sex}-${p.id}`)} alt="" width="64" height="80" /></button>)}
             </div>
           </div>
-          <div {...text(1)}><h2>Height and weight. That is all.</h2><p>Pick slim, regular or muscular, and the model takes your shape. No tape measure.</p></div>
-          <div {...text(2)}><h2>See how the fabric sits.</h2><p>A small size pulls and wrinkles. A large one hangs loose.</p></div>
+          <div {...text(1)}><h2>Height and weight. That is all.</h2><p>Pick normal, slim or muscle, and the model takes your shape. No tape measure.</p></div>
+          <div {...text(2)}><h2>Your size, worked out.</h2><p>We match your height and weight to every piece, so you know before you buy.</p></div>
           <div {...text(3)}><h2>Check the back before you buy.</h2><p>Turn the model any way you like, up close or head to toe.</p></div>
           <div {...text(4)}><h2>Every piece, on its own.</h2><Button size="lg" variant="secondary" href="#/shop">Shop the collection</Button></div>
         </div>

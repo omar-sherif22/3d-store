@@ -81,7 +81,7 @@ export function OutfitPicker({ shop, onPick }) {
 }
 
 const KEYS = { ArrowLeft: (v) => v.turn(-1), ArrowRight: (v) => v.turn(1), '+': (v) => v.zoom(1), '=': (v) => v.zoom(1), '-': (v) => v.zoom(-1), Home: (v) => v.reset() };
-// The place on the page where the 3D model is shown. The model itself is shared, so it keeps its clothes between pages.
+// The place on the page where the 3D model is shown. The model itself is shared between pages.
 export function Stage({ shop, film = false, label, onView, children }) {
   const box = useRef(null), { status, retry } = shop;
   useEffect(() => {

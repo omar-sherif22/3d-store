@@ -1,6 +1,6 @@
-// Small shared helpers: the one 3D stage, what the customer chose, and what is remembered between visits.
+// Small shared helpers: the one 3D stage (men), what the customer chose, and what is remembered between visits.
 import { BODY_LIMITS, BODY_TYPES, DEFAULT_BODY } from './data/body-model.js';
-import { accentOf, colorsOf, productOf, productsFor, slotOf } from './data/catalog.js';
+import { colorsOf, productOf, productsFor, slotOf } from './data/catalog.js';
 import { SIZE_NAMES } from './data/sizes.js';
 
 // three.js arrives only when a page needs it, and one stage is shared by every page
@@ -13,10 +13,6 @@ export const photo = (name) => `${import.meta.env.BASE_URL}photos/women/${name}.
 const everyColor = (p) => [...p.colors, ...(p.photos ?? [])]; // a saved bag can hold a color that is hidden now
 export const colorName = (item) => everyColor(productOf(item.id)).find((c) => c[1] === item.color)[0];
 export const newItem = (id, sex) => ({ id, color: colorsOf(productOf(id), sex)[0][1], size: null, print: null }); // size null = use the recommended one
-export const toWear = (item, size) => {
-  const { kind, pattern } = productOf(item.id);
-  return { kind, pattern, size, color: item.color, accent: accentOf(item.color), print: item.print?.text.trim() ? item.print : null };
-};
 const startItem = (p, sex) => ({ ...newItem(p.id, sex), color: colorsOf(p, sex).at(sex === 'female' ? -1 : 0)[1] });
 // women start in white and beige, because the photo at the top of the home page already shows blue and navy
 const startOutfit = (sex) => Object.fromEntries(['top', 'bottom'].map((slot) => [slot, startItem(productsFor(sex).find((p) => slotOf(p) === slot), sex)]));

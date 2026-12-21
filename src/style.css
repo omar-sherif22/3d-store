@@ -267,12 +267,7 @@ img[data-crop="bottom"] { scale: 1.75; transform-origin: 50% 95%; }
 .controls button:hover { background: var(--tint); }
 .controls button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .controls button:disabled { color: var(--text-muted); background: none; }
-.stage-actions { position: absolute; right: var(--space-5); bottom: calc(var(--space-5) + 44px + var(--space-3)); display: grid; gap: var(--space-2); justify-items: end; }
 .hint { position: absolute; left: var(--space-5); top: var(--space-5); padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--veil); font: var(--type-sm); pointer-events: none; animation: appear 900ms 600ms var(--ease) backwards; }
-.callouts { position: absolute; inset: 0; pointer-events: none; }
-.callouts > div { position: absolute; left: 0; top: 0; display: grid; padding: var(--space-1) var(--space-2); margin: -1.25em 0 0 var(--space-6); border-radius: var(--radius-sm); background: var(--veil); font: var(--type-sm); transition: opacity var(--base) linear; }
-.callouts > div::before { content: ""; position: absolute; right: 100%; top: 50%; width: 28px; height: 1px; background: var(--text); }
-.callouts span { color: var(--text-muted); }
 
 /* ---------- home, men: the scroll film ---------- */
 .film { height: 620svh; margin-top: calc(var(--bar) * -1); }
@@ -328,7 +323,7 @@ img[data-crop="bottom"] { scale: 1.75; transform-origin: 50% 95%; }
 .design .pair > h2 { grid-column: 1 / -1; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--base); }
 
-@media (max-width: 1180px) { .callouts { display: none; } .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1180px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1100px) {
   :root { --gutter: var(--space-5); }
   .product[data-photos] .stage:not([data-figure]) { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: var(--space-4); }
@@ -382,7 +377,6 @@ img[data-crop="bottom"] { scale: 1.75; transform-origin: 50% 95%; }
   .controls button:not(.icon-button) { padding-inline: var(--space-3); min-height: 44px; margin: 0; }
   .controls > div:last-child { flex-direction: column; padding: 0; }
   .hint { left: var(--space-2); top: var(--space-2); }
-  .stage-actions { right: auto; left: var(--space-2); bottom: calc(var(--space-4) + 44px); justify-items: start; }
   /* the photo, then the choices, in one normal scroll */
   .product[data-photos] { height: auto; display: block; }
   .product[data-photos] .panel { overflow: visible; }

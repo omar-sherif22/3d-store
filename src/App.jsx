@@ -4,12 +4,11 @@ import { Menu, ShoppingBag, X } from 'lucide-react';
 import { measure } from './data/body-model.js';
 import { IS_SAMPLE_DATA } from './data/sizes.js';
 import { KINDS, PRODUCTS, productOf, sameKindFor, slotOf } from './data/catalog.js';
-import { recommend } from './fit.js';
 import Home from './Home.jsx';
 import Product from './Product.jsx';
 import Shop from './Shop.jsx';
 import { Bag, Wordmark } from './parts.jsx';
-import { START_OUTFITS, getViewer, recall, remember, toWear } from './store.js';
+import { START_OUTFITS, getViewer, recall, remember } from './store.js';
 import { Segmented, Toast } from './ui.jsx';
 
 const Design = lazy(() => import('./Design.jsx')); // every component in every state, at #/design
@@ -27,11 +26,11 @@ export default function App() {
   const [toast, setToast] = useState(null), [menu, setMenu] = useState(false), [scrolled, setScrolled] = useState(false), say = (kind, text, action) => setToast({ id: Math.random(), kind, text, action });
   const [outfits, setOutfits] = useState(START_OUTFITS), outfit = outfits[sex]; // per model: slot -> { id, color, size, print }; size null = use the recommended one
   const [active, setActive] = useState(PRODUCTS[0].id); // the piece the home page talks about
-  const [bare, setBare] = useState(false), [hood, setHood] = useState(false), [started, setStarted] = useState(false), [status, setStatus] = useState('idle'), [attempt, setAttempt] = useState(0);
+  const [started, setStarted] = useState(false), [status, setStatus] = useState('idle'), [attempt, setAttempt] = useState(0);
   const in3D = sex === 'male'; // women are shown in photos, so nothing 3D is loaded for them
   const picked = sameKindFor(active, sex), talkAbout = outfit[slotOf(productOf(picked))]?.id ?? picked; // what the model really wears
   const productId = route.id && sameKindFor(route.id, sex);
-  const look = bodies[sex], body = useMemo(() => measure(sex, look), [sex, look]), lastSex = useRef(null), here = useRef(route);
+  const look = bodies[sex], body = useMemo(() => measure(sex, look), [sex, look]), here = useRef(route);
 
   useEffect(() => {
     const go = () => {
@@ -47,32 +46,13 @@ export default function App() {
   const saves = useRef(true);
   useEffect(() => { const ok = remember({ sex, bodies, bag }); if (!ok && saves.current && bag.length) { saves.current = false; say('error', 'This browser will not save your bag. It is gone when you close the page.'); } }, [sex, bodies, bag]);
 
-  // ----- the 3D model follows the choices above -----
+  // ----- the 3D model (men) follows the body choices: the type picks the file, height and weight scale it -----
   useEffect(() => {
     if (!started || !in3D) return;
-    let off = false; setStatus('loading');
-    getViewer().then((v) => v.setSex(sex, body)).then((c) => { if (c && !off) setStatus('ready'); }, () => !off && setStatus('error'));
+    let off = false;
+    getViewer().then((v) => { if (!v.has(look.type) && !off) setStatus('loading'); return v.setBody(look); }).then((m) => { if (m && !off) setStatus('ready'); }, () => !off && setStatus('error'));
     return () => { off = true; };
-  }, [started, sex, attempt]);
-
-  useEffect(() => { // a moment's pause, so dragging a slider does not rebuild the clothes on every pixel
-    if (status !== 'ready' || !in3D) return;
-    const t = setTimeout(() => getViewer().then((v) => v.setBody(body)), 70);
-    return () => clearTimeout(t);
-  }, [body, status, in3D]);
-
-  const wearing = (slot) => (outfit[slot] && !bare ? toWear(outfit[slot], outfit[slot].size ?? recommend(sex, productOf(outfit[slot].id).kind, body).size) : null);
-  const onShow = slotOf(productOf(route.id ?? talkAbout)), order = onShow === 'top' ? ['bottom', 'top'] : ['top', 'bottom'], key = JSON.stringify(order.map(wearing));
-  useEffect(() => {
-    if (status !== 'ready' || !in3D) return;
-    getViewer().then((v) => {
-      const fresh = lastSex.current !== sex; lastSex.current = sex;
-      // the piece you are looking at is put on properly; everything else, and everything on the home page, just fades over
-      for (const slot of order) v.char.wear(slot, wearing(slot), fresh || bare || route.page !== 'product' || slot !== onShow);
-    });
-  }, [status, sex, key]);
-  useEffect(() => setHood(false), [outfit.top?.id, sex, bare, route.page]);
-  useEffect(() => { if (status === 'ready' && in3D) getViewer().then((v) => v.char.setHood(hood)); }, [hood, status]);
+  }, [started, in3D, look, attempt]);
 
   const addToBag = (item) => {
     const id = [item.id, item.color, item.size, item.sex, item.print?.text, item.print?.place].join('|');
@@ -85,7 +65,7 @@ export default function App() {
     say('info', `${productOf(item.id).name} removed.`, ['Undo', () => setBag((b) => (b.some((i) => i.key === item.key) ? b : b.toSpliced(at, 0, item)))]);
   };
   const shop = {
-    sex, body, look, outfit, setOutfit: (next) => setOutfits((o) => ({ ...o, [sex]: next(o[sex]) })), hood, setHood, setBare, status, attempt, addToBag,
+    sex, body, look, outfit, setOutfit: (next) => setOutfits((o) => ({ ...o, [sex]: next(o[sex]) })), status, attempt, addToBag,
     setLook: (patch) => setBodies((b) => ({ ...b, [sex]: { ...b[sex], ...patch, known: true } })),
     start: () => setStarted(true), fail: () => setStatus('error'), retry: () => { setStatus('loading'); setAttempt((n) => n + 1); },
   };
