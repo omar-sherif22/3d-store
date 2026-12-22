@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { PRODUCTS, price, productOf, slotOf } from './data/catalog.js';
+import { NEW, QUICK, price, productOf, slotOf } from './data/catalog.js';
 import { SCENES, shotAt, visibility } from './film.js';
 import { getViewer, isTrying, newItem, still } from './store.js';
 import { Card, Stage } from './parts.jsx';
 import { Button } from './ui.jsx';
 
 export default function Home(props) {
-  const { sex, outfit } = props.shop, rack = PRODUCTS.slice(3, 7);
+  const { sex, outfit } = props.shop, rack = NEW[sex].map(productOf);
   return (
     <main>
       <Film {...props} />
@@ -53,7 +53,7 @@ function Film({ shop, active, setActive }) {
               <a href={`#/product/${active}`}>See the details</a>
             </div>
             <div className="thumbs" role="group" aria-label="Try another piece">
-              {PRODUCTS.map((p) => <button key={p.id} type="button" aria-pressed={active === p.id} aria-label={`${p.name}, ${price(p.price)}`} onClick={() => swap(p)}><img src={still(`${sex}-${p.id}`)} alt="" width="64" height="80" /></button>)}
+              {QUICK[sex].map(productOf).map((p) => <button key={p.id} type="button" aria-pressed={active === p.id} aria-label={`${p.name}, ${price(p.price)}`} onClick={() => swap(p)}><img src={still(`${sex}-${p.id}`)} alt="" width="64" height="80" /></button>)}
             </div>
           </div>
           <div {...text(1)}><h2>Height and weight. That is all.</h2><p>Pick normal, slim or muscle, and the model takes your shape. No tape measure.</p></div>

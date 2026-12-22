@@ -33,7 +33,7 @@ export function recommend(sex, product, body) {
     const lo = g[names[both[1]]].weight[0], hi = g[names[both[0]]].weight[1]; i = body.weight > (lo + hi) / 2 ? both[1] : both[0];
   }
   if (body.type === 'slim' && W.length > 1) i = W[0];
-  if (body.type === 'muscular' && product !== 'pants' && i < last && fits(i).find((a) => a.area === 'shoulder').verdict === 'Tight') { i++; why = 'One size up, for your shoulders.'; }
+  if (body.type === 'muscular' && i < last && fits(i).find((a) => a.area === 'shoulder')?.verdict === 'Tight') { i++; why = 'One size up, for your shoulders.'; }
   if (i < H[0] || (i > H.at(-1) && !why)) { why = `${names[i]} fits your width, it may be a bit ${i < H[0] ? 'short' : 'long'}.`; sure = false; }
   // women: a slim body that leaves this size loose takes the one below, if that one fits everywhere
   if (sex === 'female' && body.type === 'slim' && sure && i > 0 && fits(i).some((a) => a.verdict === 'Loose') && fits(i - 1).every((a) => a.verdict === 'Good fit')) { i--; why = 'One size down, because you are slim.'; }

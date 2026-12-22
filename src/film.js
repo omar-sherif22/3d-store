@@ -20,7 +20,7 @@ export function shotAt(p, narrow) {
   const i = Math.max(0, SHOTS.findLastIndex((s) => s.at <= p)), a = SHOTS[i], b = SHOTS[Math.min(i + 1, SHOTS.length - 1)], t = b === a ? 0 : ease(clamp((p - a.at) / (b.at - a.at)));
   const s = {};
   for (const k of ['theta', 'phi', 'dist', 'y', 'x', 'up']) s[k] = a[k] + (b[k] - a[k]) * t;
-  if (narrow) { s.up += -0.1 * clamp(Math.abs(s.x) / 0.17); s.x = 0; const top = clamp((0.2 - p) / 0.14); s.up -= 0.085 * top; s.dist *= 1 + 0.18 * top; } // phones: text sits above or below the model instead of beside it
+  if (narrow) { s.up += -0.1 * clamp(Math.abs(s.x) / 0.17); s.x = 0; const top = clamp((0.2 - p) / 0.14); s.up -= 0.075 * top; s.dist *= 1 + 0.36 * top; } // phones: text sits above or below the model instead of beside it
   return s;
 }
 export const visibility = (p, [a, b, c, d]) => Math.min(clamp((p - a) / (b - a)), clamp((d - p) / (d - c)));

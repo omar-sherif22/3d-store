@@ -6,3 +6,4 @@ dist
 # original character files: large, and not ours to hand out (public/models has the versions the site uses)
 /models
 .hallmark
+__pycache__/

@@ -1,7 +1,7 @@
 // Pieces used by more than one page.
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
-import { KINDS, colorsOf, price, productOf } from './data/catalog.js';
+import { KINDS, colorsOf, price, productOf, tableOf } from './data/catalog.js';
 import { checkFit, fitNote, recommend } from './fit.js';
 import { colorName, getViewer, newItem, still } from './store.js';
 import { Button, IconButton, SizeResult } from './ui.jsx';
@@ -31,15 +31,15 @@ export function Card({ product: p, sex, selected }) {
 
 // The recommendation for one product, with a way to the body page. Used beside the stage and on the product page.
 export function YourSize({ shop, product, blank = false, action = true }) {
-  const { sex, body, look } = shop, best = !blank && (look.known || !action) ? recommend(sex, product.kind, body) : null;
-  return <SizeResult title={`Your size in ${KINDS[product.kind].name.toLowerCase().replace('t-', 'T-')}`} best={best} note={best && fitNote(checkFit(sex, product.kind, best.size, body))}
+  const { sex, body, look } = shop, best = !blank && (look.known || !action) ? recommend(sex, tableOf(product), body) : null;
+  return <SizeResult title={`Your size in ${KINDS[product.kind].name.toLowerCase().replace('t-', 'T-')}`} best={best} note={best && fitNote(checkFit(sex, tableOf(product), best.size, body))}
     action={action && <Button variant="secondary" href={`#/product/${product.id}/body`}>{best ? 'Change height and weight' : 'Find my size'}</Button>} />;
 }
 
 const KEYS = { ArrowLeft: (v) => v.turn(-1), ArrowRight: (v) => v.turn(1), '+': (v) => v.zoom(1), '=': (v) => v.zoom(1), '-': (v) => v.zoom(-1), Home: (v) => v.reset() };
 // The place on the page where the 3D model is shown. The model itself is shared between pages.
 export function Stage({ shop, film = false, label, onView, children }) {
-  const box = useRef(null), { status, retry } = shop;
+  const box = useRef(null), { status, dressing, retry } = shop;
   useEffect(() => {
     let off = false, viewer; const el = box.current;
     getViewer().then((v) => { if (off) return; viewer = v; v.mount(el, { film }); v.onView = onView; shop.start(); }, () => !off && shop.fail());
@@ -50,6 +50,7 @@ export function Stage({ shop, film = false, label, onView, children }) {
     <>
       <div ref={box} className="canvas" role="img" aria-label={label} {...(!film && status === 'ready' && { tabIndex: 0, onKeyDown: key })} />
       {(status === 'idle' || status === 'loading') && <p className="notice" data-loading role="status">Bringing the model in</p>}
+      {status === 'ready' && dressing && <p className="notice-small" role="status">Getting the piece ready</p>}
       {status === 'error' && <div className="notice" role="alert"><p>The 3D model did not load. Check your connection, then try again.</p><Button onClick={retry}>Try again</Button></div>}
       {children}
     </>

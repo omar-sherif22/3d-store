@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Maximize, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import { BODY_LIMITS } from './data/body-model.js';
-import { PRINT_MAX, PRINT_PLACES, cleanPrint, colorsOf, price, productOf, slotOf } from './data/catalog.js';
-import { IS_SAMPLE_DATA, SIZES, SIZE_GUIDE, SIZE_NAMES } from './data/sizes.js';
+import { PRINT_MAX, PRINT_PLACES, cleanPrint, colorsOf, price, productOf, slotOf, tableOf } from './data/catalog.js';
+import { IS_SAMPLE_DATA, SHOE_SIZES, SIZES, SIZE_GUIDE, SIZE_NAMES } from './data/sizes.js';
 import { checkFit, recommend, span } from './fit.js';
 import { Stage, YourSize } from './parts.jsx';
 import { colorName, getViewer, newItem, still } from './store.js';
@@ -15,21 +15,21 @@ const VIEWS = [['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['ri
 
 export default function Product({ id, step, shop }) {
   const product = productOf(id), slot = slotOf(product), { sex, outfit, setOutfit, body, look, status } = shop;
-  const item = outfit[slot]?.id === id ? outfit[slot] : null, other = outfit[slot === 'top' ? 'bottom' : 'top'];
+  const item = outfit[slot]?.id === id ? outfit[slot] : null, others = Object.entries(outfit).filter(([s, i]) => s !== slot && i).map(([, i]) => i), shoe = slot === 'shoes';
   const [view, setView] = useState('front'), [touched, setTouched] = useState(false), viewer = useRef(null);
-  const best = recommend(sex, product.kind, body), size = item?.size ?? best.size, fit = checkFit(sex, product.kind, size, body), onBody = step === 'body';
+  const best = shoe ? null : recommend(sex, tableOf(product), body), size = item?.size ?? best?.size, fit = shoe ? [] : checkFit(sex, tableOf(product), size, body), onBody = step === 'body';
 
   useEffect(() => { getViewer().then((v) => { viewer.current = v; }, () => {}); }, []);
   useEffect(() => { setOutfit((o) => (o[slot]?.id === id ? o : { ...o, [slot]: newItem(id, sex) })); }, [id, sex]);
 
   const change = (patch) => setOutfit((o) => ({ ...o, [slot]: { ...(o[slot]?.id === id ? o[slot] : newItem(id, sex)), ...patch } }));
   const seen = (name) => { setView(name); if (!name) setTouched(true); };
-  const print = item?.print ?? { text: '', place: PRINT_PLACES[slot][0][0] }, done = (item ?? newItem(id, sex));
+  const print = item?.print ?? { text: '', place: PRINT_PLACES[slot]?.[0][0] }, done = (item ?? newItem(id, sex));
 
   return (
     <main className="product">
       <section className="stage" aria-label="3D model">
-        <Stage shop={shop} onView={seen} label={`${sex === 'male' ? 'Male' : 'Female'} model, ${look.height} cm tall, in a casual suit. Drag or use the arrow keys to rotate.`}>
+        <Stage shop={shop} onView={seen} label={`${sex === 'male' ? 'Male' : 'Female'} model, ${look.height} cm tall, wearing the ${product.name}. Drag or use the arrow keys to rotate.`}>
           {status === 'ready' && !touched && <p className="hint" aria-hidden="true">Drag to rotate</p>}
         </Stage>
         <div className="controls">
@@ -50,15 +50,16 @@ export default function Product({ id, step, shop }) {
               {colorsOf(product, sex).map(([name, hex]) => <label key={hex} style={{ '--swatch': hex }} title={name}><input type="radio" name="color" checked={done.color === hex} onChange={() => change({ color: hex })} /><span className="visually-hidden">{name}</span></label>)}
             </fieldset>
 
-            <fieldset className="sizes">
+            <fieldset className="sizes" data-shoes={shoe || undefined}>
               <legend>Size</legend>
-              {SIZE_NAMES[sex].map((s) => {
+              {shoe ? Object.entries(SHOE_SIZES[sex]).map(([s, cm]) => <label key={s}><input type="radio" name="size" checked={s === size} onChange={() => change({ size: s })} /><strong>{s}</strong><small>{cm} cm</small></label>) : SIZE_NAMES[sex].map((s) => {
                 const g = SIZE_GUIDE[sex][s];
                 return <label key={s} data-best={(look.known && s === best.size) || undefined}><input type="radio" name="size" checked={s === size} onChange={() => change({ size: s === best.size ? null : s })} /><strong>{s}</strong><small>{span(g.height)} cm</small><small>{span(g.weight)} kg</small></label>;
               })}
             </fieldset>
 
-            <YourSize shop={shop} product={product} />
+            {shoe && <p className="small">EU sizes. The small number is your foot from heel to toe.</p>}
+            {!shoe && <><YourSize shop={shop} product={product} />
 
             <table className="fit" aria-live="polite">
               <caption>How size {size} fits {look.known ? 'you' : `at ${look.height} cm and ${look.weight} kg`}</caption>
@@ -69,12 +70,12 @@ export default function Product({ id, step, shop }) {
             <div className="personal">
               <Field label="Your initials or name (optional)" helper={`Printed on the fabric, up to ${PRINT_MAX} characters. Not shown on the model.`} autoComplete="off" value={print.text} onChange={(e) => { const text = cleanPrint(e.target.value); change({ print: text ? { ...print, text } : null }); }} />
               {print.text.trim() && slot === 'top' && <Segmented label="Where to print it" value={print.place} onChange={(place) => { change({ print: { ...print, place } }); }} options={PRINT_PLACES.top} />}
-            </div>
+            </div></>}
 
-            <div className="buy"><Button size="lg" className="wide" disabled={product.soldOut} onClick={() => shop.addToBag({ ...done, size, sex, print: done.print?.text.trim() ? { ...done.print, text: done.print.text.trim() } : null })}>{product.soldOut ? 'Out of stock' : `Add to bag, ${price(product.price)}`}</Button></div>
+            <div className="buy"><Button size="lg" className="wide" disabled={product.soldOut || !size} onClick={() => shop.addToBag({ ...done, size, sex, print: done.print?.text.trim() ? { ...done.print, text: done.print.text.trim() } : null })}>{product.soldOut ? 'Out of stock' : !size ? 'Pick a size first' : `Add to bag, ${price(product.price)}`}</Button></div>
 
-            <details className="fold"><summary>Size guide<ChevronDown aria-hidden="true" /></summary><SizeGuide sex={sex} product={product} size={size} /></details>
-            {other && <p className="small">Worn with the <a href={`#/product/${other.id}`}>{productOf(other.id).name}</a>.</p>}
+            {!shoe && <details className="fold"><summary>Size guide<ChevronDown aria-hidden="true" /></summary><SizeGuide sex={sex} product={product} size={size} /></details>}
+            <p className="small">Worn with the {others.map((o, i) => <span key={o.id}>{i > 0 && ' and the '}<a href={`#/product/${o.id}`}>{productOf(o.id).name}</a></span>)}.</p>
           </div>
         )}
       </aside>
@@ -99,14 +100,14 @@ function YourBody({ shop, product }) {
         </fieldset>
         <p className="small">The model is a close approximation, not a scan of you.</p>
       </fieldset>
-      <div className="dock"><YourSize shop={shop} product={product} blank={Object.values(gaps).some(Boolean)} action={false} /></div>
+      {slotOf(product) !== 'shoes' && <div className="dock"><YourSize shop={shop} product={product} blank={Object.values(gaps).some(Boolean)} action={false} /></div>}
       <Button size="lg" className="wide" href={`#/product/${product.id}`} onClick={() => setLook({})}>Try on the {product.name}</Button>
     </div>
   );
 }
 
 function SizeGuide({ sex, product, size }) {
-  const rows = SIZES[sex][product.kind], areas = Object.keys(rows.M), guide = SIZE_GUIDE[sex], Row = ({ s, children }) => <tr aria-current={s === size || undefined}><th scope="row">{s}</th>{children}</tr>;
+  const rows = SIZES[sex][tableOf(product)], areas = Object.keys(rows.M), guide = SIZE_GUIDE[sex], Row = ({ s, children }) => <tr aria-current={s === size || undefined}><th scope="row">{s}</th>{children}</tr>;
   return (
     <div className="guide">
       <table><caption>{sex === 'male' ? 'Men' : 'Women'}, by height and weight</caption>

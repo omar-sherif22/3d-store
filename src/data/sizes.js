@@ -65,6 +65,23 @@ export const SIZES = {
   },
 };
 
+// Cuts that share a body with one above and differ in a length or two.
+const like = (sex, table, change) => Object.fromEntries(Object.entries(SIZES[sex][table]).map(([size, row], i) => [size, change(row, size, i)]));
+for (const sex in SIZES) {
+  const { hoodie } = SIZES[sex];
+  SIZES[sex].longsleeve = like(sex, 'tee', (row, size) => ({ ...row, sleeve: hoodie[size].sleeve }));
+  SIZES[sex].shirt = SIZES[sex].longsleeve;
+  SIZES[sex].jacket = like(sex, 'hoodie', (row) => ({ ...row, length: row.length + 4 }));
+}
+SIZES.female.shorts = like('female', 'pants', ({ waist, hips }, _, i) => ({ waist, hips, length: 28 + i }));
+SIZES.female.skirt = like('female', 'pants', ({ waist, hips }, _, i) => ({ waist, hips, length: 40 + i }));
+
+// Shoes: EU size -> the foot it is made for, in cm from heel to toe. Height and weight say nothing about feet, so the customer picks.
+export const SHOE_SIZES = {
+  male: { 40: 25.3, 41: 26, 42: 26.7, 43: 27.3, 44: 28, 45: 28.6 },
+  female: { 36: 22.7, 37: 23.3, 38: 24, 39: 24.7, 40: 25.3, 41: 26 },
+};
+
 // The size guide customers see: who each size is made for. Ranges overlap on purpose; UP means "and up".
 // The recommended size comes straight from these numbers.
 const UP = Infinity;
@@ -100,8 +117,15 @@ export const FIT_RANGES = {
   },
 };
 
+for (const sex in FIT_RANGES) {
+  const r = FIT_RANGES[sex], { length, ...jacket } = r.hoodie; // a jacket's length is a matter of taste, not of fit
+  r.longsleeve = r.shirt = r.tee; r.jacket = jacket;
+}
+{ const { waist, hips } = FIT_RANGES.female.pants; FIT_RANGES.female.shorts = FIT_RANGES.female.skirt = { waist, hips }; }
+
 // The length that suits a body, as a share of height (tops: length, pants: inseam).
 export const IDEAL_LENGTH = {
   male:   { tee: 0.39,  hoodie: 0.39, pants: 0.435 },
   female: { tee: 0.348, hoodie: 0.354, pants: 0.452 },
 };
+for (const sex in IDEAL_LENGTH) IDEAL_LENGTH[sex].longsleeve = IDEAL_LENGTH[sex].shirt = IDEAL_LENGTH[sex].tee;

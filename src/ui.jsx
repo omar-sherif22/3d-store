@@ -12,9 +12,11 @@ export const IconButton = ({ label, icon: Icon, ...rest }) => <button type="butt
 
 // One choice out of a few: real radio buttons, so the arrow keys work.
 export function Segmented({ label, showLabel = false, options, value, onChange, ...rest }) {
-  const name = useId();
+  const name = useId(), row = useRef(null);
+  // on a phone the row scrolls: keep the chosen one in sight
+  useEffect(() => { document.fonts.ready.then(() => { const box = row.current, on = box?.querySelector('label:has(:checked)'); if (on && box.scrollWidth > box.clientWidth) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.offsetWidth) / 2; }); }, [value]);
   return (
-    <fieldset className="segmented" role="radiogroup" {...rest}>
+    <fieldset ref={row} className="segmented" role="radiogroup" {...rest}>
       <legend className={showLabel ? undefined : 'visually-hidden'}>{label}</legend>
       <div>{options.map(([id, text]) => <label key={id}><input type="radio" name={name} checked={value === id} onChange={() => onChange(id)} /><span>{text}</span></label>)}</div>
     </fieldset>

@@ -4,14 +4,14 @@ import { SIZES, SIZE_NAMES, SIZE_GUIDE, FIT_RANGES } from '../src/data/sizes.js'
 import { DEFAULT_BODY, measure } from '../src/data/body-model.js';
 import { checkFit, fitNote, recommend } from '../src/fit.js';
 
-const KINDS = ['tee', 'hoodie', 'pants'], TYPES = ['slim', 'regular', 'muscular'];
+const KINDS = ['tee', 'longsleeve', 'shirt', 'hoodie', 'jacket', 'pants'], TYPES = ['slim', 'regular', 'muscular'];
 const of = (sex, height, weight, type = 'regular', p = 'tee') => recommend(sex, p, measure(sex, { height, weight, type }));
 
 test('every table has every size and every measured area', () => {
   for (const sex in SIZES) for (const p in SIZES[sex]) for (const s of SIZE_NAMES[sex]) {
     const row = SIZES[sex][p][s];
     for (const area in FIT_RANGES[sex][p]) assert.equal(typeof row[area], 'number', `${sex} ${p} ${s} ${area}`);
-    assert.equal(typeof row[p === 'pants' ? 'inseam' : 'sleeve'], 'number');
+    assert.equal(typeof row[p === 'pants' ? 'inseam' : row.chest ? 'sleeve' : 'length'], 'number');
   }
 });
 test('the formulas give believable bodies', () => {

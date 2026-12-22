@@ -1,7 +1,7 @@
 // Small shared helpers: the one 3D stage, what the customer chose, and what is remembered between visits.
 import { BODY_LIMITS, BODY_TYPES, DEFAULT_BODY } from './data/body-model.js';
-import { colorsOf, productOf, productsFor, slotOf } from './data/catalog.js';
-import { SIZE_NAMES } from './data/sizes.js';
+import { SLOTS, colorsOf, productOf, productsFor, slotOf } from './data/catalog.js';
+import { SHOE_SIZES, SIZE_NAMES } from './data/sizes.js';
 
 // three.js arrives only when a page needs it, and one stage is shared by every page
 let stage;
@@ -10,11 +10,11 @@ export const getViewer = () => (stage ??= import('./viewer.js').then(({ Viewer }
 export const still = (name) => `${import.meta.env.BASE_URL}stills/${name}.webp`;
 const everyColor = (p) => [...p.colors, ...(p.photos ?? [])]; // a saved bag can hold a color that is hidden now
 export const colorName = (item) => everyColor(productOf(item.id)).find((c) => c[1] === item.color)[0];
-export const newItem = (id, sex) => ({ id, color: colorsOf(productOf(id), sex)[0][1], size: null, print: null }); // size null = use the recommended one
-const startOutfit = (sex) => Object.fromEntries(['top', 'bottom'].map((slot) => [slot, newItem(productsFor(sex).find((p) => slotOf(p) === slot).id, sex)]));
+export const newItem = (id, sex) => ({ id, color: colorsOf(productOf(id), sex)[0][1], size: null, print: null }); // size null = use the recommended one (shoes: not picked yet)
+const startOutfit = (sex) => Object.fromEntries(SLOTS.map((slot) => [slot, newItem(productsFor(sex).find((p) => slotOf(p) === slot).id, sex)]));
 export const START_OUTFITS = { female: startOutfit('female'), male: startOutfit('male') };
 
-const EVERY_SIZE = [...SIZE_NAMES.female, 'XXL']; // a saved bag can hold a size that is gone now
+const EVERY_SIZE = [...SIZE_NAMES.female, 'XXL', ...Object.values(SHOE_SIZES).flatMap(Object.keys)]; // a saved bag can hold a size that is gone now
 const KEY = 'fitting-room';
 const inside = (v, [min, max], other) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : other);
 export function recall() { // anything missing or odd in storage falls back to the defaults
