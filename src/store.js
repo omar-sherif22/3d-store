@@ -1,4 +1,4 @@
-// Small shared helpers: the one 3D stage (men), what the customer chose, and what is remembered between visits.
+// Small shared helpers: the one 3D stage, what the customer chose, and what is remembered between visits.
 import { BODY_LIMITS, BODY_TYPES, DEFAULT_BODY } from './data/body-model.js';
 import { colorsOf, productOf, productsFor, slotOf } from './data/catalog.js';
 import { SIZE_NAMES } from './data/sizes.js';
@@ -8,14 +8,10 @@ let stage;
 export const getViewer = () => (stage ??= import('./viewer.js').then(({ Viewer }) => new Viewer(), (e) => { stage = null; throw e; }));
 
 export const still = (name) => `${import.meta.env.BASE_URL}stills/${name}.webp`;
-export const MODEL_PHOTO = { src: `${import.meta.env.BASE_URL}model/model-apose-front.jpg`, width: 864, height: 1152, loading: 'lazy', alt: 'The model facing the camera, arms slightly open, in a light blue T-shirt, navy pants and white sneakers' };
-export const photo = (name) => `${import.meta.env.BASE_URL}photos/women/${name}.jpg`;
 const everyColor = (p) => [...p.colors, ...(p.photos ?? [])]; // a saved bag can hold a color that is hidden now
 export const colorName = (item) => everyColor(productOf(item.id)).find((c) => c[1] === item.color)[0];
 export const newItem = (id, sex) => ({ id, color: colorsOf(productOf(id), sex)[0][1], size: null, print: null }); // size null = use the recommended one
-const startItem = (p, sex) => ({ ...newItem(p.id, sex), color: colorsOf(p, sex).at(sex === 'female' ? -1 : 0)[1] });
-// women start in white and beige, because the photo at the top of the home page already shows blue and navy
-const startOutfit = (sex) => Object.fromEntries(['top', 'bottom'].map((slot) => [slot, startItem(productsFor(sex).find((p) => slotOf(p) === slot), sex)]));
+const startOutfit = (sex) => Object.fromEntries(['top', 'bottom'].map((slot) => [slot, newItem(productsFor(sex).find((p) => slotOf(p) === slot).id, sex)]));
 export const START_OUTFITS = { female: startOutfit('female'), male: startOutfit('male') };
 
 const EVERY_SIZE = [...SIZE_NAMES.female, 'XXL']; // a saved bag can hold a size that is gone now

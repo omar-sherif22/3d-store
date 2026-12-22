@@ -1,50 +1,24 @@
 import { useEffect, useRef } from 'react';
-import { PRODUCTS, price, productOf, productsFor, slotOf } from './data/catalog.js';
+import { PRODUCTS, price, productOf, slotOf } from './data/catalog.js';
 import { SCENES, shotAt, visibility } from './film.js';
-import { MODEL_PHOTO, getViewer, isTrying, newItem, still } from './store.js';
-import { Card, OutfitPicker, PhotoStage, Stage, YourSize } from './parts.jsx';
+import { getViewer, isTrying, newItem, still } from './store.js';
+import { Card, Stage } from './parts.jsx';
 import { Button } from './ui.jsx';
 
 export default function Home(props) {
-  const { sex, outfit } = props.shop, rack = sex === 'male' ? PRODUCTS.slice(3, 7) : productsFor(sex);
+  const { sex, outfit } = props.shop, rack = PRODUCTS.slice(3, 7);
   return (
     <main>
-      {sex === 'male' ? <Film {...props} /> : <Look {...props} />}
+      <Film {...props} />
       <section className="container more">
         <div className="more-head"><h2>New on the rack</h2><Button variant="ghost" href="#/shop">See everything</Button></div>
-        <div className="cards" data-few={rack.length < 4 || undefined}>{rack.map((p) => <Card key={p.id} product={p} sex={sex} selected={isTrying(outfit, sex, p.id)} />)}</div>
+        <div className="cards">{rack.map((p) => <Card key={p.id} product={p} sex={sex} selected={isTrying(outfit, sex, p.id)} />)}</div>
       </section>
     </main>
   );
 }
 
-// Women: the model, then the outfit to play with.
-function Look({ shop, active, setActive }) {
-  const product = productOf(active);
-  return (
-    <>
-      <section className="hero" aria-label="Welcome">
-        <div className="hero-text">
-          <h1>See it on your body first.</h1>
-          <p>Give your height and weight, and get your size in every piece.</p>
-          <div className="actions"><Button size="lg" href={`#/product/${shop.outfit.top.id}/body`}>Try it on</Button><Button size="lg" variant="ghost" href="#/shop">Shop all</Button></div>
-        </div>
-        <img {...MODEL_PHOTO} fetchPriority="high" />
-      </section>
-      <section className="try container" aria-labelledby="try-title">
-        <PhotoStage outfit={shop.outfit} />
-        <div className="try-side">
-          <div><h2 id="try-title">Put an outfit together.</h2><p className="muted">Pick a top and pants, and see them on the model.</p></div>
-          <OutfitPicker shop={shop} onPick={setActive} />
-          <YourSize shop={shop} product={product} />
-          <Button size="lg" href={`#/product/${product.id}`}>See the {product.name}</Button>
-        </div>
-      </section>
-    </>
-  );
-}
-
-// Men: the 3D model, with a camera that follows the scroll.
+// The 3D model, with a camera that follows the scroll.
 function Film({ shop, active, setActive }) {
   const film = useRef(null), texts = useRef([]), { sex, outfit, setOutfit } = shop, product = productOf(active);
 
@@ -67,7 +41,7 @@ function Film({ shop, active, setActive }) {
   return (
       <section className="film" ref={film} aria-label="The collection in 3D">
         <div className="film-view">
-          <Stage shop={shop} film label="Male model in a casual suit" />
+          <Stage shop={shop} film label={`${sex === 'male' ? 'Male' : 'Female'} model`} />
           <div {...text(0)}>
             <div className="hero-title">
               <h1>See it on your body first.</h1>

@@ -1,17 +1,16 @@
 // Pieces used by more than one page.
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
-import { KINDS, colorsOf, photoName, photoOfPiece, price, productOf, productsFor, slotOf } from './data/catalog.js';
+import { KINDS, colorsOf, price, productOf } from './data/catalog.js';
 import { checkFit, fitNote, recommend } from './fit.js';
-import { colorName, getViewer, newItem, photo, still } from './store.js';
+import { colorName, getViewer, newItem, still } from './store.js';
 import { Button, IconButton, SizeResult } from './ui.jsx';
 
 export const Wordmark = () => <a className="wordmark" href="#/"><span aria-hidden="true" />Fitting room</a>;
 
-// A small picture of one piece: the photo when there is one, cropped to the piece, otherwise the 3D still.
+// A small picture of one piece, taken from the 3D model.
 export function Shot({ item, sex, ...rest }) {
-  const name = sex === 'female' && photoOfPiece(item);
-  return <img src={name ? photo(name) : still(`${sex}-${item.id}`)} data-crop={name ? slotOf(productOf(item.id)) : undefined} alt="" {...rest} />;
+  return <img src={still(`${sex}-${item.id}`)} alt="" {...rest} />;
 }
 
 // `selected`: the customer is trying this piece on right now.
@@ -35,49 +34,6 @@ export function YourSize({ shop, product, blank = false, action = true }) {
   const { sex, body, look } = shop, best = !blank && (look.known || !action) ? recommend(sex, product.kind, body) : null;
   return <SizeResult title={`Your size in ${KINDS[product.kind].name.toLowerCase().replace('t-', 'T-')}`} best={best} note={best && fitNote(checkFit(sex, product.kind, best.size, body))}
     action={action && <Button variant="secondary" href={`#/product/${product.id}/body`}>{best ? 'Change height and weight' : 'Find my size'}</Button>} />;
-}
-
-const pieceName = (p, color) => (p.kind === 'pants' ? color : `${color} ${p.kind}`);
-const WOMEN = productsFor('female').flatMap((p) => p.photos.map(([name, hex]) => ({ slot: slotOf(p), name: pieceName(p, name), item: newItem(p.id, 'female'), id: p.id, color: hex, soldOut: p.soldOut })));
-const OUTFITS = WOMEN.filter((t) => t.slot === 'top').flatMap((top) => WOMEN.filter((b) => b.slot === 'bottom').map((bottom) => ({ name: photoName({ top, bottom }), alt: `Model wearing the ${top.name.toLowerCase()} with ${bottom.name.toLowerCase()} pants` })));
-
-// Women: all six photos lie on top of each other, so a change is a crossfade and never a wait.
-export function PhotoStage({ outfit }) {
-  const want = photoName(outfit), [shown, setShown] = useState(null), [failed, setFailed] = useState(false), [round, setRound] = useState(0), box = useRef(null);
-  useEffect(() => { // on a slow connection the old photo stays until the new one is here
-    let off = false; setFailed(false);
-    box.current.querySelector(`[data-name="${want}"]`).decode().then(() => !off && setShown(want), () => !off && setFailed(true));
-    return () => { off = true; };
-  }, [want, round]);
-  return (
-    <div className="photo" ref={box} data-state={failed ? 'error' : shown ? 'ready' : 'loading'}>
-      {OUTFITS.map(({ name, alt }) => <img key={`${name}${round}`} data-name={name} data-on={(name === shown && !failed) || undefined} src={photo(name) + (round ? `?again=${round}` : '')} alt={name === shown ? alt : ''} width="648" height="864" decoding="sync" fetchPriority="low" />)}
-      {failed && <div className="notice" role="alert"><p>This photo did not load. Check your connection, then try again.</p><Button onClick={() => setRound((n) => n + 1)}>Try again</Button></div>}
-    </div>
-  );
-}
-
-// Women: pick a top and pants.
-export function OutfitPicker({ shop, onPick }) {
-  const { outfit, setOutfit } = shop;
-  const pick = ({ slot, id, color }) => { setOutfit((o) => ({ ...o, [slot]: { ...(o[slot].id === id ? o[slot] : newItem(id, 'female')), color } })); onPick?.(id); };
-  return (
-    <div className="picker">
-      {[['top', 'Tops'], ['bottom', 'Pants']].map(([slot, label]) => {
-        const on = productOf(outfit[slot].id);
-        return (
-          <div key={slot} role="group" aria-label={label}>
-            <p className="picker-name"><a href={`#/product/${on.id}`}>{on.name}</a><span>{price(on.price)}</span></p>
-            <div className="picker-row">{WOMEN.filter((w) => w.slot === slot).map((w) => (
-              <button key={w.color} type="button" disabled={w.soldOut} aria-pressed={outfit[slot].id === w.id && outfit[slot].color === w.color} onClick={() => pick(w)}>
-                <span className="picker-image"><Shot item={w} sex="female" width="648" height="864" /></span><span className="picker-color"><i style={{ '--swatch': w.color }} />{w.name}</span>
-              </button>
-            ))}</div>
-          </div>
-        );
-      })}
-    </div>
-  );
 }
 
 const KEYS = { ArrowLeft: (v) => v.turn(-1), ArrowRight: (v) => v.turn(1), '+': (v) => v.zoom(1), '=': (v) => v.zoom(1), '-': (v) => v.zoom(-1), Home: (v) => v.reset() };

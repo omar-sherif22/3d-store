@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Maximize, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
-import { BODY_LIMITS, BODY_TYPES } from './data/body-model.js';
+import { BODY_LIMITS } from './data/body-model.js';
 import { PRINT_MAX, PRINT_PLACES, cleanPrint, colorsOf, price, productOf, slotOf } from './data/catalog.js';
 import { IS_SAMPLE_DATA, SIZES, SIZE_GUIDE, SIZE_NAMES } from './data/sizes.js';
 import { checkFit, recommend, span } from './fit.js';
-import { OutfitPicker, PhotoStage, Stage, YourSize } from './parts.jsx';
-import { MODEL_PHOTO, colorName, getViewer, newItem, still } from './store.js';
+import { Stage, YourSize } from './parts.jsx';
+import { colorName, getViewer, newItem, still } from './store.js';
 import { Button, Dial, Field, IconButton, Segmented } from './ui.jsx';
 
 const roomText = (a) => { const n = Math.abs(a.room).toFixed(0); return a.area === 'length' ? (n < 1 ? 'Ideal length' : `${n} cm ${a.room < 0 ? 'shorter' : 'longer'} than ideal`) : (n < 1 ? 'Same as your body' : `${n} cm ${a.room < 0 ? 'smaller than you' : 'of room'}`); };
-// men pick one of three 3D bodies; the ids are the size logic's body types
-const MALE_TYPES = [['regular', 'Normal', 'Average build'], ['slim', 'Slim', 'Narrow and lean'], ['muscular', 'Muscle', 'Broad, athletic']];
+// the customer picks from pictures of the three 3D bodies; the ids are the size logic's body types
+const TYPES = [['regular', 'Normal', 'Average build'], ['slim', 'Slim', 'Narrow and lean'], ['muscular', 'Muscle', 'Broad, athletic']];
 const VIEWS = [['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['right', 'Right side']];
 
 export default function Product({ id, step, shop }) {
@@ -19,20 +19,16 @@ export default function Product({ id, step, shop }) {
   const [view, setView] = useState('front'), [touched, setTouched] = useState(false), viewer = useRef(null);
   const best = recommend(sex, product.kind, body), size = item?.size ?? best.size, fit = checkFit(sex, product.kind, size, body), onBody = step === 'body';
 
-  const in3D = sex === 'male'; // women are shown in photos
-
-  useEffect(() => { if (in3D) getViewer().then((v) => { viewer.current = v; }, () => {}); }, [in3D]);
+  useEffect(() => { getViewer().then((v) => { viewer.current = v; }, () => {}); }, []);
   useEffect(() => { setOutfit((o) => (o[slot]?.id === id ? o : { ...o, [slot]: newItem(id, sex) })); }, [id, sex]);
 
   const change = (patch) => setOutfit((o) => ({ ...o, [slot]: { ...(o[slot]?.id === id ? o[slot] : newItem(id, sex)), ...patch } }));
   const seen = (name) => { setView(name); if (!name) setTouched(true); };
   const print = item?.print ?? { text: '', place: PRINT_PLACES[slot][0][0] }, done = (item ?? newItem(id, sex));
-  // another top on a top's page (or pants on pants): that piece becomes the page
-  const wear = (next) => { if (next !== id && slotOf(productOf(next)) === slot) location.hash = `#/product/${next}${onBody ? '/body' : ''}`; };
 
   return (
-    <main className="product" data-photos={!in3D || undefined}>
-      {!in3D ? <section className="stage" aria-label={onBody ? 'The model' : 'The outfit'} data-figure={onBody || undefined}>{onBody ? <img className="figure" {...MODEL_PHOTO} /> : <><div className="photo-room"><PhotoStage outfit={outfit} /></div><OutfitPicker shop={shop} onPick={wear} /></>}</section> : <section className="stage" aria-label="3D model">
+    <main className="product">
+      <section className="stage" aria-label="3D model">
         <Stage shop={shop} onView={seen} label={`${sex === 'male' ? 'Male' : 'Female'} model, ${look.height} cm tall, in a casual suit. Drag or use the arrow keys to rotate.`}>
           {status === 'ready' && !touched && <p className="hint" aria-hidden="true">Drag to rotate</p>}
         </Stage>
@@ -40,7 +36,7 @@ export default function Product({ id, step, shop }) {
           <div role="group" aria-label="Camera angle">{VIEWS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} disabled={status !== 'ready'} onClick={() => viewer.current?.view(v)}>{label}</button>)}</div>
           <div role="group" aria-label="Rotate and zoom">{[['Rotate left', RotateCcw, (v) => v.turn(-1)], ['Rotate right', RotateCw, (v) => v.turn(1)], ['Zoom out', Minus, (v) => v.zoom(-1)], ['Zoom in', Plus, (v) => v.zoom(1)], ['Reset the view', Maximize, (v) => v.reset()]].map(([label, icon, run]) => <IconButton key={label} label={label} icon={icon} disabled={status !== 'ready'} onClick={() => viewer.current && run(viewer.current)} />)}</div>
         </div>
-      </section>}
+      </section>
 
       <aside className="panel">
         <Segmented label="Step" value={onBody ? 'body' : 'piece'} onChange={(s) => { location.hash = `#/product/${id}${s === 'body' ? '/body' : ''}`; }} options={[['piece', 'This piece'], ['body', 'Your body']]} />
@@ -88,22 +84,20 @@ export default function Product({ id, step, shop }) {
 
 // Height, weight and body type. They pick and scale the 3D model (men) and decide the size (everyone).
 function YourBody({ shop, product }) {
-  const { sex, look, setLook, status } = shop, in3D = sex === 'male', [gaps, setGaps] = useState({});
+  const { sex, look, setLook, status } = shop, [gaps, setGaps] = useState({});
   return (
     <div className="sheet">
       <div><h1>Your body</h1><p className="muted">No measuring. We work out the rest from typical body proportions.</p></div>
-      <fieldset className="body-controls" disabled={in3D && (status === 'idle' || status === 'loading')}>
+      <fieldset className="body-controls" disabled={status === 'idle' || status === 'loading'}>
         <legend className="visually-hidden">Height, weight and body type</legend>
         {[['height', 'Height', 'cm'], ['weight', 'Weight', 'kg']].map(([key, label, unit]) => (
           <Dial key={sex + key} label={label} unit={unit} limits={BODY_LIMITS[key]} value={look[key]} onChange={(n) => setLook({ [key]: n })} onGap={(on) => setGaps((g) => ({ ...g, [key]: on }))} />
         ))}
-        {in3D ? (
-          <fieldset className="bodies" role="radiogroup">
-            <legend>Body type</legend>
-            {MALE_TYPES.map(([id, name, note]) => <label key={id}><input type="radio" name="body" checked={look.type === id} onChange={() => setLook({ type: id })} /><img src={still(`male-body-${id}`)} alt="" width="400" height="400" /><strong>{name}</strong><small>{note}</small></label>)}
-          </fieldset>
-        ) : <Segmented label="Body type" showLabel value={look.type} onChange={(type) => setLook({ type })} options={BODY_TYPES.map((t) => [t.id, t.name])} />}
-        <p className="small">{in3D ? 'The model is a close approximation, not a scan of you.' : 'Your size updates live. The model photo stays the same.'}</p>
+        <fieldset className="bodies" role="radiogroup">
+          <legend>Body type</legend>
+          {TYPES.map(([id, name, note]) => <label key={id}><input type="radio" name="body" checked={look.type === id} onChange={() => setLook({ type: id })} /><img src={still(`${sex}-body-${id}`)} alt="" width="400" height="400" /><strong>{name}</strong><small>{note}</small></label>)}
+        </fieldset>
+        <p className="small">The model is a close approximation, not a scan of you.</p>
       </fieldset>
       <div className="dock"><YourSize shop={shop} product={product} blank={Object.values(gaps).some(Boolean)} action={false} /></div>
       <Button size="lg" className="wide" href={`#/product/${product.id}`} onClick={() => setLook({})}>Try on the {product.name}</Button>

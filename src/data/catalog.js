@@ -5,8 +5,7 @@ export const CURRENCY = 'USD';
 const TEE = [['Chalk', '#e0ddd6'], ['Ink', '#1d2128'], ['Brick', '#a8432f'], ['Sage', '#7f9078'], ['Sky', '#8fb0c9']];
 const HOODIE = [['Oat', '#cfc3ae'], ['Charcoal', '#34373b'], ['Forest', '#2c4a3c'], ['Cobalt', '#2a4a9b'], ['Rust', '#b4572f']];
 const PANTS = [['Navy', '#232c40'], ['Black', '#1b1b1d'], ['Khaki', '#a08c69'], ['Olive', '#565a3e'], ['Stone', '#c3bcae']];
-// Women are shown in photos: name, swatch, and the word in the file name, public/photos/women/TOP-PANTS.jpg.
-// A piece without `photos` is hidden for Women. To add one, add its photo with every partner, then a line here.
+// `photos` are the colours women had while they were shown in photos; only a bag saved back then still uses them.
 const first = (colors, name) => [...colors].sort((a, b) => (b[0] === name) - (a[0] === name)); // same colours, another one on show
 
 export const PRODUCTS = [
@@ -22,18 +21,14 @@ export const PRODUCTS = [
 export const KINDS = { tee: { slot: 'top', name: 'T-shirts' }, hoodie: { slot: 'top', name: 'Hoodies' }, pants: { slot: 'bottom', name: 'Pants' } };
 export const productOf = (id) => PRODUCTS.find((p) => p.id === id);
 export const slotOf = (p) => KINDS[p.kind].slot;
-export const colorsOf = (p, sex) => (sex === 'female' ? p.photos ?? [] : p.colors);
+export const colorsOf = (p) => p.colors; // women and men wear the same colours, both in 3D
 export const productsFor = (sex) => PRODUCTS.filter((p) => colorsOf(p, sex).length);
 export const sameKindFor = (id, sex) => { const p = productOf(id); return colorsOf(p, sex).length ? id : productsFor(sex).find((q) => q.kind === p.kind).id; };
-const photoWord = (item) => productOf(item.id).photos?.find((c) => c[1] === item.color)?.[2];
-export const photoName = (outfit) => `${photoWord(outfit.top)}-${photoWord(outfit.bottom)}`;
-// one piece on its own, for small pictures: worn with a plain partner
-export const photoOfPiece = (item) => { const word = photoWord(item); return word && (slotOf(productOf(item.id)) === 'top' ? `${word}-navy` : `white-${word}`); };
 export const price = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: CURRENCY, maximumFractionDigits: 0 }).format(n);
 
 // the second colour of a pattern: always readable against the first
 const light = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255 > 0.5; };
-export const accentOf = (hex) => (light(hex) ? '#2b3138' : '#ece7dc');
+export const accentOf = (hex) => (light(hex) ? '#2b3138' : '#cbc3b2');
 
 // Where the customer's initials or name can go.
 export const PRINT_PLACES = { top: [['chest', 'Small, chest'], ['center', 'Large, front'], ['back', 'Large, back']], bottom: [['thigh', 'Small, leg']] };

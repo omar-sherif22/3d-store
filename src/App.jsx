@@ -27,7 +27,6 @@ export default function App() {
   const [outfits, setOutfits] = useState(START_OUTFITS), outfit = outfits[sex]; // per model: slot -> { id, color, size, print }; size null = use the recommended one
   const [active, setActive] = useState(PRODUCTS[0].id); // the piece the home page talks about
   const [started, setStarted] = useState(false), [status, setStatus] = useState('idle'), [attempt, setAttempt] = useState(0);
-  const in3D = sex === 'male'; // women are shown in photos, so nothing 3D is loaded for them
   const picked = sameKindFor(active, sex), talkAbout = outfit[slotOf(productOf(picked))]?.id ?? picked; // what the model really wears
   const productId = route.id && sameKindFor(route.id, sex);
   const look = bodies[sex], body = useMemo(() => measure(sex, look), [sex, look]), here = useRef(route);
@@ -46,13 +45,15 @@ export default function App() {
   const saves = useRef(true);
   useEffect(() => { const ok = remember({ sex, bodies, bag }); if (!ok && saves.current && bag.length) { saves.current = false; say('error', 'This browser will not save your bag. It is gone when you close the page.'); } }, [sex, bodies, bag]);
 
-  // ----- the 3D model (men) follows the body choices: the type picks the file, height and weight scale it -----
+  // ----- the 3D model follows the body choices: the type picks the file, height and weight scale it -----
   useEffect(() => {
-    if (!started || !in3D) return;
+    if (!started) return;
     let off = false;
-    getViewer().then((v) => { if (!v.has(look.type) && !off) setStatus('loading'); return v.setBody(look); }).then((m) => { if (m && !off) setStatus('ready'); }, () => !off && setStatus('error'));
+    getViewer().then((v) => { if (!v.has({ sex, type: look.type }) && !off) setStatus('loading'); return v.setBody({ ...look, sex }); }).then((m) => { if (m && !off) setStatus('ready'); }, () => !off && setStatus('error'));
     return () => { off = true; };
-  }, [started, in3D, look, attempt]);
+  }, [started, sex, look, attempt]);
+
+  useEffect(() => { if (status === 'ready') getViewer().then((v) => v.setOutfit(outfit)); }, [status, outfit]); // the clothes on the model
 
   const addToBag = (item) => {
     const id = [item.id, item.color, item.size, item.sex, item.print?.text, item.print?.place].join('|');
