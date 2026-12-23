@@ -11,6 +11,7 @@ RAW = os.path.join(os.path.dirname(V3), "v4", "raw") # v3/raw holds the old shop
 PIECES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pieces.json"))) # from pictures.py
 BODIES = [a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else [f"{s}-{k}" for s in ("male", "female") for k in ("normal", "slim", "muscle")]
 SHAPES = ("base", "heavy", "thin")
+BUST, CLOSER = 0.006, 0.006 # metres: how much rounder the bust is, and how much nearer to the middle
 # how far the upper arm hangs off the body, in degrees: a wider body needs more
 ARM = {"male-normal": (15, 23, 14), "male-slim": (14, 22, 13), "male-muscle": (18, 25, 16), "female-normal": (14, 22, 13), "female-slim": (13, 21, 12), "female-muscle": (15, 23, 13)}
 FEET = {"male": (0.098, 0.118, 0.095), "female": (0.084, 0.104, 0.080)} # how far each ankle stands from the middle, in metres
@@ -85,6 +86,14 @@ def softer(w, faces, times):
     for _ in range(times): s = np.zeros_like(w); np.add.at(s, e[:, 0], w[e[:, 1]]); np.add.at(s, e[:, 1], w[e[:, 0]]); w = (w + s / n) / 2
     return w
 
+def domed(p, on, tips):
+    """The middle of each breast, or of the cloth over it, is drawn again as one smooth dome, fitted to the ring around it."""
+    q = p.copy()
+    for tip in tips:
+        u, v = p[:, 0] - tip[0], p[:, 2] - tip[2]; d = np.hypot(u, v); ahead = on * smooth01(tip[1] + 0.085 - p[:, 1], 0, 0.05); ring = (ahead > 0.5) & (d > 0.026) & (d < 0.062); terms = np.column_stack([np.ones(len(p)), u, v, u * u, u * v, v * v])
+        q[:, 1] += (terms @ np.linalg.lstsq(terms[ring], p[ring, 1], rcond=None)[0] - p[:, 1]) * (1 - smooth01(d, 0.024, 0.05)) * ahead
+    return q
+
 class Body:
     def __init__(self, name):
         self.name, self.sex = name, name.split("-")[0]
@@ -92,10 +101,14 @@ class Body:
         for s in SHAPES: b[s] = b[s].astype(float)
         on = b["skin"]; self.faces = [f.tolist() for f, k in zip(b["faces"], on[b["faces"]].all(1)) if k]
         self.uv = [u.tolist() for u, k in zip(b["uv"], on[b["faces"]].all(1)) if k]
-        if self.sex == "female": # a plain, smooth bust, as under a bra: clothes lie on it without a mark
-            p = b["base"]; z = b["base"][b["joint_verts"][list(b["joint_names"]).index("joint-spine-2")]].mean(0)[2] + 0.1; soft = np.zeros(len(p))
-            for side in (1, -1): at = np.flatnonzero(on & (np.abs(p[:, 2] - z) < 0.09) & (np.abs(p[:, 0] * side - 0.085) < 0.05)); peak = p[at[p[at, 1].argmin()]]; soft = np.maximum(soft, 1 - smooth01(np.linalg.norm(p - peak, axis=1), 0.022, 0.05))
-            for s in SHAPES: b[s] = np.where(on[:, None], mh.relax(b[s], self.faces, soft * on, 30), b[s])
+        if self.sex == "female": # a plain, round bust, as under a moulded bra: no mark shows through cloth
+            level = b["base"][b["joint_verts"][list(b["joint_names"]).index("joint-spine-2")]].mean(0)[2] + 0.1
+            self.tips = {}
+            for s in SHAPES:
+                p = b[s]; at = lambda side: np.flatnonzero(on & (np.abs(p[:, 2] - level) < 0.07) & (np.abs(p[:, 0] * side - 0.085) < 0.045)); self.tips[s] = [p[i[p[i, 1].argmin()]] for i in (at(1), at(-1))]
+                q = domed(p, on, self.tips[s])
+                for tip in self.tips[s]: g = np.exp(-(np.hypot(p[:, 0] - tip[0], p[:, 2] - tip[2]) / 0.055) ** 2) * on * smooth01(tip[1] + 0.085 - p[:, 1], 0, 0.05); q[:, 1] -= BUST * g; q[:, 0] -= np.sign(tip[0]) * CLOSER * g
+                b[s] = q
         self.tree = {s: tree(b[s], self.faces) for s in SHAPES}; self.share = shares(b["bones"])
         self.pose = {s: mh.pose_of(b, s, deg, x) for s, deg, x in zip(SHAPES, ARM[name], FEET[self.sex])}
         self.joint = lambda n, s="base": b[s][b["joint_verts"][list(b["joint_names"]).index(n)]].mean(0)
@@ -416,6 +429,10 @@ def top(body, name):
     for s in posed: # the fine mesh once more: it may never touch the skin, folds included
         off = 0.0014 if kind == "tight" else 0.002 if s == "under" else 0.0042; t = body.posed_tree[s if s in SHAPES else "base"]
         for _ in range(2): posed[s] = clearance(posed[s], t, off); posed[s] = posed[s] if kind == "tight" else clearance(mh.relax(posed[s], faces, 0.5 * (1 - armf), 2), t, off)
+    if body.sex == "female" and kind == "hoodie": # thick cloth shows no mark at all
+        for s in posed: t = s if s in SHAPES else "base"; posed[s] = clearance(domed(posed[s], armf < 0.2, body.tips[t]), body.posed_tree[t], 0.002 if s == "under" else 0.0042)
+    far = lambda g: g["base"] + (g["heavy"] - g["base"]) * 1.7 # the site goes this far past "heavy" (morphWeights in src/three/mesh.js): the cloth has to clear the skin there too
+    if kind in ("tee", "hoodie"): posed["heavy"] = clearance(posed["base"] + (clearance(far(posed), tree(far(body.P), body.faces), 0.0042) - posed["base"]) / 1.7, body.posed_tree["heavy"], 0.0042)
     corner = sheet(body, flat, faces, armf, low, topz, end, kind == "jacket"); ready_edges(faces, posed)
     faces, corner, posed, bones = turned(faces, corner, posed, bones, fat=spec.get("fat", 0.002), deep=0.016)
     meshes = [dict(name=name, faces=faces, uv=corner, bones=bones, **posed)]
