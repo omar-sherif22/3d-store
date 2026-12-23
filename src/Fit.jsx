@@ -26,7 +26,7 @@ export default function Fit({ shop }) {
 
   return (
     <main className="fit-page" ref={root}>
-      <Model shop={shop} pose={{ walk: false, sway: 0.22, shift: phone ? [0, 0.205] : [0, 0], back: phone ? 1.24 : 1 }} onViewer={enter} label={`${sex === 'male' ? 'Man' : 'Woman'}, ${look.height} cm and ${look.weight} kg, standing in the outfit you built. Drag to turn.`} />
+      <Model shop={shop} pose={{ walk: false, sway: 0.22, shift: phone ? [0, 0.225] : [0, 0], back: phone ? 1.36 : 1 }} onViewer={enter} label={`${sex === 'male' ? 'Man' : 'Woman'}, ${look.height} cm and ${look.weight} kg, standing in the outfit you built. Drag to turn.`} />
       <a className="fit-back" data-enter="left" href="#/stage"><ArrowLeft aria-hidden="true" />Back to the stage</a>
       <section className="fit-body" aria-label="Your body">
         <h1 data-enter="left">Your fit</h1>

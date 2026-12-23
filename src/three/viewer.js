@@ -9,7 +9,7 @@ import { Person } from './person.js';
 import { makeRoom } from './room.js';
 import { personOf } from '../data/people.js';
 
-const VIEWS = { all: [0.93, 4.35], outer: [1.26, 3.2], top: [1.26, 3.1], bottom: [0.7, 3.5], shoes: [0.2, 1.75], face: [1.64, 1.15] }; // the height to look at and the distance, for a person of 1.80 m
+const VIEWS = { all: [0.93, 4.35], outer: [1.26, 3.2], top: [1.26, 3.1], bottom: [0.7, 3.5], shoes: [0.12, 1.4], face: [1.64, 1.15] }; // the height to look at and the distance, for a person of 1.80 m
 const BAND = { outer: [0.85, 1.5], top: [0.9, 1.5], bottom: [0.1, 1], shoes: [0, 0.12], body: [0, 1.75] }; // where the sparks of each piece start
 const { clamp } = THREE.MathUtils, STUDIO = 0.3;
 
@@ -37,8 +37,8 @@ export class Viewer {
   // look: { sex, who, type, height, weight }; outfit: slot -> piece id. The last request wins, and nothing changes until its files are here. Resolves false when a newer one took over.
   async show(look, outfit) {
     const job = ++this.job, who = personOf(look.sex, look.who), key = `${who.id}-${look.type}`;
-    const person = await (this.people[key] ??= Person.load(who, look.type).then((p) => this.#warm(p)).catch((e) => { delete this.people[key]; throw e; }));
-    const slots = Object.entries(outfit).filter(([, id]) => id), got = await Promise.all(slots.map(([, id]) => person.garment(id)));
+    const person = await (this.people[key] ??= Person.load(who, look.type).catch((e) => { delete this.people[key]; throw e; }));
+    const slots = Object.entries(outfit).filter(([, id]) => id), [, ...got] = await Promise.all([this.#warm(person, [person.group]), ...slots.map(([, id]) => person.garment(id).then((g) => this.#warm(g, g.meshes)))]);
     if (job !== this.job) return false;
     const old = this.person, pieces = Object.fromEntries(slots.map(([slot], i) => [slot, got[i]]));
     person.setBody(look);
@@ -47,10 +47,17 @@ export class Viewer {
     person.wear(pieces, true); person.group.scale.setScalar(person.scale); this.scene.add(person.group); this.person = person;
     const swap = this.calm || old?.who === person.who; // the same person in another build changes at once; a new person burns in
     this.leaving = swap ? null : old; if (swap && old) this.scene.remove(old.group);
-    this.#fade(person, swap ? 0 : 1); return true;
+    this.#fade(person, swap ? 0 : 1); if (!this.live && this.el) { this.step(0.016); this.render(); } // behind the opening: one whole picture now, so the stage does not halt when it is uncovered
+    return true;
   }
-  async #warm(person) { // the graphics card gets its programs before the person is shown, so nothing stutters
-    const { gl } = this; gl.setRenderTarget(this.comp.renderTarget1); const done = gl.compileAsync(person.group, this.camera, this.scene); gl.setRenderTarget(null); await done; return person;
+  // The graphics card gets the programs and pictures of something new before it is shown, so nothing stutters.
+  #warm(thing, parts) {
+    return (thing.warm ??= this.#prepare(parts).then(() => thing));
+  }
+  async #prepare(parts) {
+    const { gl } = this, maps = new Set();
+    for (const part of parts) { gl.setRenderTarget(this.comp.renderTarget1); const done = gl.compileAsync(part, this.camera, this.scene); gl.setRenderTarget(null); part.traverse((o) => { if (o.material?.map) maps.add(o.material.map); }); await done; }
+    for (const map of maps) { gl.initTexture(map); await new Promise((r) => setTimeout(r)); }
   }
   #fade(person, v) { person.gone.value = v; for (const g of person.worn) g.gone.value = v; }
   setBody(look) { this.person?.setBody(look); } // from the sliders: nothing to fetch
@@ -92,7 +99,7 @@ export class Viewer {
   }
   render() { this.comp.render(); }
   step(dt) {
-    const c = this.cam, m = this.mouse, p = this.person, { room } = this, tall = p ? (p.scale * p.tall) / 1.8 : 1, [ty, tz] = VIEWS[this.focus], toZ = tz * this.near * this.far * this.back * Math.max(1, tall), toY = ty * tall, [sx, sy] = this.shift;
+    const c = this.cam, m = this.mouse, p = this.person, { room } = this, tall = p ? (p.scale * p.tall) / 1.8 : 1, [ty, tz] = VIEWS[this.focus], toZ = tz * this.near * this.far * this.back * (this.focus === 'all' ? Math.max(1, tall) : tall), toY = ty * tall, [sx, sy] = this.shift;
     if (this.calm) Object.assign(c, { y: toY, z: toZ, x: sx, up: sy });
     else {
       const k = 26, d = 2 * Math.sqrt(k) * 0.95, e = 1 - Math.exp(-dt * 5), f = Math.min(1, dt * 4);

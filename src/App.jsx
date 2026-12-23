@@ -47,8 +47,8 @@ export default function App() {
   const saves = useRef(true);
   useEffect(() => { const ok = remember({ sex, who, bodies, outfits, shoes, bag }); if (!ok && saves.current && bag.length) { saves.current = false; say('error', 'This browser will not save your bag. It is gone when you close the page.'); } }, [sex, who, bodies, outfits, shoes, bag]);
 
-  // ----- the 3D person follows the choices. A product page shows its piece over the outfit without changing the outfit. -----
-  const shown = useMemo(() => (piece ? { ...outfit, ...(piece.slot === 'top' && { outer: null }), [piece.slot]: piece.id } : outfit), [outfit, piece]);
+  // ----- the 3D person follows the choices. A product page shows its piece over the outfit without changing the outfit, and takes off what would hide it: a jacket over a top, wide trousers over shoes. -----
+  const shown = useMemo(() => (piece ? { ...outfit, ...(piece.slot === 'top' && { outer: null }), ...(piece.slot === 'shoes' && { bottom: null }), [piece.slot]: piece.id } : outfit), [outfit, piece]);
   useEffect(() => {
     if (!started) return;
     let off = false;

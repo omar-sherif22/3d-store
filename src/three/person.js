@@ -32,10 +32,13 @@ function burning(mat, gone, key, { vertex = '', begin = '', fragment = '', color
 // `pull`: a jacket is compared as if it were a little nearer, and the back of the trousers under it a little further away, so what moves under a jacket cannot come through.
 // Cloth: the piece's own picture, with its lining, or its darker inside, where you look into it.
 // `under`: 1 for a top with a jacket over it. Its hem at the sides and the back is out of sight then, and is left out.
+// All of it is one program for the graphics card, which takes about a second to prepare each.
 function cloth(id, map, gone, under, waist) {
-  const shoe = id.startsWith('shoe'), lined = id.startsWith('varsity'), { slot } = pieceOf(id), top = slot === 'top', trousers = slot === 'bottom', waistline = 'uniform float uUnder; uniform vec2 uWaist;';
-  return burning(new THREE.MeshStandardMaterial({ map, roughness: shoe ? 0.55 : 0.92, metalness: 0, side: THREE.DoubleSide, envMapIntensity: shoe ? 1 : 0.8 }), gone, lined ? 'lined' : slot,
-    { pull: lined ? '.016' : trousers ? '-.05 * uUnder * max(step(position.z, uWaist.y + .02), step(.13, abs(position.x))) * step(uWaist.x - .3, position.y)' : '', vertex: trousers ? waistline : '', uniforms: { uUnder: under, uWaist: { value: new THREE.Vector2(waist[1], waist[2]) } }, fragment: waistline, color: `${top ? 'if (uUnder > .6 && vBind.y < uWaist.x + .10 && (vBind.z < uWaist.y + .02 || abs(vBind.x) > .15)) discard;' : ''} if (!gl_FrontFacing) diffuseColor.rgb ${lined ? '= vec3(.012)' : '*= .45'};` });
+  const { slot } = pieceOf(id), shoe = slot === 'shoes', uniforms = { uUnder: under, uWaist: { value: new THREE.Vector2(waist[1], waist[2]) }, uKind: { value: new THREE.Vector3(+(slot === 'outer'), +(slot === 'top'), +(slot === 'bottom')) } };
+  const known = 'uniform float uUnder; uniform vec2 uWaist; uniform vec3 uKind;';
+  return burning(new THREE.MeshStandardMaterial({ map, roughness: shoe ? 0.55 : 0.92, metalness: 0, side: THREE.DoubleSide, envMapIntensity: shoe ? 1 : 0.8 }), gone, 'cloth', { uniforms, vertex: known, fragment: known,
+    pull: '.016 * uKind.x - .05 * uKind.z * uUnder * max(step(position.z, uWaist.y + .02), step(.13, abs(position.x))) * step(uWaist.x - .3, position.y)',
+    color: 'if (uKind.y * uUnder > .6 && vBind.y < uWaist.x + .10 && (vBind.z < uWaist.y + .02 || abs(vBind.x) > .15)) discard; if (!gl_FrontFacing) diffuseColor.rgb = uKind.x > .5 ? vec3(.012) : diffuseColor.rgb * .45;' });
 }
 
 export class Person {

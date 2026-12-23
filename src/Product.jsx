@@ -19,7 +19,7 @@ export default function Product({ piece, shop }) {
   return (
     <main className="product">
       <section className="product-stage" aria-label="3D model">
-        <Model shop={shop} pose={{ walk: true, sway: 0.18, focus: piece.slot, shift: phone ? [0, 0] : [0, 0.02] }} onViewer={(v) => { v.face(0); setViewer(v); }} label={`${sex === 'male' ? 'Man' : 'Woman'}, ${look.height} cm tall, walking in the ${piece.name}. Drag to turn.`} />
+        <Model shop={shop} pose={{ walk: true, sway: 0.18, focus: piece.slot, shift: phone ? [0, piece.slot === 'shoes' ? -0.12 : 0] : [0, 0.02] }} onViewer={(v) => { v.face(0); setViewer(v); }} label={`${sex === 'male' ? 'Man' : 'Woman'}, ${look.height} cm tall, walking in the ${piece.name}. Drag to turn.`} />
         <a className="fit-back" href={`#/shop/${kind.id}`}><ArrowLeft aria-hidden="true" />{kind.name}</a>
         <div className="controls">
           <div role="group" aria-label="Side">{VIEWS.map(([id, name, at]) => <button key={id} type="button" disabled={!ready} aria-pressed={side === id} onClick={() => { setSide(id); viewer?.face(at); }}>{name}</button>)}</div>
@@ -34,7 +34,7 @@ export default function Product({ piece, shop }) {
           {sizesOf(piece, sex).map((s) => <label key={s} data-best={(best && look.known && s === best.size) || undefined}><input type="radio" name="size" checked={s === size} onChange={() => pick(s)} /><strong>{s}</strong>{!piece.table && <small>{SHOE_SIZES[sex][s]} cm</small>}</label>)}
         </fieldset>
         {best && <div className="advice" role="status">
-          {look.known ? <p><strong>{best.size}</strong> is your size at {look.height} cm and {look.weight} kg. {best.sure ? '' : best.why} {size && size !== best.size ? `In ${size}: ${fitNote(checkFit(sex, piece.table, size, body))}` : fitNote(checkFit(sex, piece.table, best.size, body))}</p> : <p>Tell us your height and weight and we pick the size for you.</p>}
+          {look.known ? <p><strong>{best.size}</strong> is your size at {look.height} cm and {look.weight} kg. {size && size !== best.size ? `In ${size}: ${fitNote(checkFit(sex, piece.table, size, body))}` : best.sure ? fitNote(checkFit(sex, piece.table, best.size, body)) : best.why}</p> : <p>Tell us your height and weight and we pick the size for you.</p>}
           <a href="#/fit">{look.known ? 'Change height and weight' : 'Find my size'}</a>
         </div>}
         <div className="buy">

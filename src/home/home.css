@@ -42,7 +42,7 @@
 .fit-sizes li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: 84px; border-bottom: 1px solid var(--line); }
 .fit-sizes li img { width: 56px; height: 56px; object-fit: contain; } .fit-sizes li strong { display: block; font-weight: 600; line-height: 1.25; } .fit-sizes li :is(div > span, label) { font: var(--type-sm); color: var(--text-soft); }
 .fit-sizes b { font: 700 2rem/1 var(--font); color: var(--ember); animation: pop 320ms var(--ease); }
-.fit-sizes select { width: 104px; text-align: center; } .fit-sizes select[data-asking] { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember), 0 0 24px #ff7a2680; }
+.fit-sizes select { width: 132px; padding-inline: 8px; text-align: center; text-align-last: center; } .fit-sizes select[data-asking] { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember), 0 0 24px #ff7a2680; }
 .fit-buy { margin-top: var(--space-5); text-align: center; } .fit-buy .small { margin-top: var(--space-2); }
 
 /* ---------- the opening ---------- */

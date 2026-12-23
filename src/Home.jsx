@@ -54,7 +54,7 @@ export default function Home({ open, shop }) {
 
   return (
     <main className="tryon">
-      <Model shop={shop} pose={{ walk: true, shift: phone ? [0, 0.18] : [0, 0], back: phone ? 1.1 : 1 }} onViewer={setViewer} label={`${sex === 'male' ? 'Man' : 'Woman'} walking on the stage in ${list.filter(worn).map((p) => p.name).join(', ') || 'plain underwear'}. Drag to turn.`} />
+      <Model shop={shop} pose={{ walk: true, shift: phone ? [0, 0.205] : [0, 0], back: phone ? 1.26 : 1 }} onViewer={setViewer} label={`${sex === 'male' ? 'Man' : 'Woman'} walking on the stage in ${list.filter(worn).map((p) => p.name).join(', ') || 'plain underwear'}. Drag to turn.`} />
       <section className="stage-ui" data-on={open || undefined} inert={!open} aria-label="Fitting stage">
         <div className="stage-info">
           <div key={piece.id} className="stage-piece">
