@@ -14,7 +14,7 @@ const RAW = path.join(homedir(), 'Downloads/glb-models/v3/raw');
 const PACK = path.join(process.env.APPDATA, 'Blender Foundation/Blender/4.2/extensions/.user/user_default/mpfb/data');
 const OUT = 'public', what = process.argv[2] ?? 'all', LAB = process.env.LAB;
 // the face each sex got: picked by eye from the whole pack
-const HEAD = { male: { hair: 'short01', brows: 'eyebrow001', lashes: 'eyelashes01' }, female: { hair: 'ponytail01', brows: 'eyebrow010', lashes: 'eyelashes02' } };
+const HEAD = { male: { hair: 'short01', lashes: 'eyelashes01' }, female: { hair: 'long01', lashes: 'eyelashes01' } };
 
 // ----- meshes -----
 await MeshoptEncoder.ready; await MeshoptDecoder.ready;
@@ -41,7 +41,7 @@ async function pack(meshes, file) {
 if (what !== 'looks') {
   for (const body of readdirSync(RAW)) {
     const sex = body.split('-')[0], h = HEAD[sex], as = (name, raw) => readRaw(body, raw).map((m) => ({ ...m, name }));
-    const head = LAB ? readdirSync(`${RAW}/${body}`).filter((f) => /^(short|pony|long|bob|braid|eyebrow|eyelash).*json$/.test(f)).flatMap((f) => as(f.slice(0, -5), f.slice(0, -5))) : [...as('hair', h.hair), ...as('brows', h.brows), ...as('lashes', h.lashes)];
+    const head = LAB ? readdirSync(`${RAW}/${body}`).filter((f) => /^(short|pony|long|bob|braid|eyebrow|eyelash).*json$/.test(f)).flatMap((f) => as(f.slice(0, -5), f.slice(0, -5))) : [...as('hair', h.hair), ...as('lashes', h.lashes)];
     let size = await pack([...readRaw(body, 'body'), ...readRaw(body, 'eyes'), ...head], `${OUT}/models/${body}.glb`), clothes = [];
     for (const f of readdirSync(`${RAW}/${body}`).filter((f) => /^g-.*json$/.test(f))) { const cut = f.slice(2, -5); clothes.push([cut, await pack(readRaw(body, `g-${cut}`), `${OUT}/garments/${body}/${cut}.glb`)]); }
     console.log(body, `${Math.round(size / 1024)} KB`, clothes.map(([n, s]) => `${n} ${Math.round(s / 1024)}`).join(', '));
@@ -49,7 +49,7 @@ if (what !== 'looks') {
 }
 
 // ----- pictures -----
-const src = (f) => path.join(PACK, f), put = (name, img, opt = {}) => { mkdirSync(`${OUT}/looks`, { recursive: true }); return img.webp({ quality: 82, smartSubsample: true, ...opt }).toFile(`${OUT}/looks/${name}.webp`).then((i) => console.log('look', name, `${Math.round(i.size / 1024)} KB`)); };
+const src = (f) => path.join(PACK, f), put = (name, img, opt = {}) => { mkdirSync(`${OUT}/looks`, { recursive: true }); return img.webp({ quality: 92, smartSubsample: true, ...opt }).toFile(`${OUT}/looks/${name}.webp`).then((i) => console.log('look', name, `${Math.round(i.size / 1024)} KB`)); };
 const lum = (r, g, b) => (0.3 * r + 0.59 * g + 0.11 * b) / 255;
 // Which part of a picture a garment really uses, a little wider than its edges. The rest (other garments, MakeHuman's logo and address) is painted out.
 async function used(cuts, size) {
@@ -57,7 +57,7 @@ async function used(cuts, size) {
   return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="100%" height="100%"/><path d="${paths}" fill="#fff" stroke="#fff" stroke-width="${size / 40}" stroke-linejoin="round"/></svg>`), { unlimited: true }).extractChannel(0).raw().toBuffer();
 }
 // A picture the shop can dye. Alpha 255 = dyed: red is the shading (half = plain), green is where the second colour goes. Alpha 128 = the picture's own colours.
-async function dye(name, file, cuts, { size = 1024, shade = () => 1, accent = () => 0, keep = () => false, crisp = false }) {
+async function dye(name, file, cuts, { size = 2048, shade = () => 1, accent = () => 0, keep = () => false, crisp = false }) {
   const { data, info } = await sharp(src(file)).flatten({ background: '#808080' }).resize(size, size).raw().toBuffer({ resolveWithObject: true }), n = info.width, out = Buffer.alloc(n * n * 4), mask = await used(cuts, n);
   for (let i = 0; i < n * n; i++) {
     const r = data[i * 3], g = data[i * 3 + 1], b = data[i * 3 + 2], u = (i % n) / n, v = Math.floor(i / n) / n, L = lum(r, g, b);
@@ -65,38 +65,33 @@ async function dye(name, file, cuts, { size = 1024, shade = () => 1, accent = ()
     else if (keep(u, v, r, g, b, L)) out.set([r, g, b, 128], i * 4);
     else out.set([Math.max(0, Math.min(255, shade(L, u, v) * 127.5)), Math.max(0, Math.min(255, accent(L, r, g, b, u, v) * 255)), 0, 255], i * 4);
   }
-  await put(name, sharp(out, { raw: { width: n, height: n, channels: 4 } }), { alphaQuality: 100, quality: 86, /* lossy colour smears across the edge of the kept parts */ nearLossless: crisp });
+  await put(name, sharp(out, { raw: { width: n, height: n, channels: 4 } }), { alphaQuality: 100, quality: 92, /* lossy colour smears across the edge of the kept parts */ nearLossless: crisp });
 }
-const normal = (name, file, size = 1024) => put(name, sharp(src(file)).flatten({ background: '#8080ff' }).resize(size, size), { quality: 84 });
+const normal = (name, file, size = 2048) => put(name, sharp(src(file)).flatten({ background: '#8080ff' }).resize(size, size), { quality: 90 });
 const suit = (s, k) => `clothes/${s}/${s}_${k}.png`;
 if (what !== 'meshes') {
-  // skin: warmer than the pack's, with MakeHuman's lettering at the edge painted out
-  const warm = { male: [[0.96, 0.955, 0.95], 'skins/young_caucasian_male/young_lightskinned_male_diffuse.png'], female: [[0.98, 0.93, 0.88], 'skins/young_asian_female/young_lightskinned_female_diffuse3.png'] };
-  for (const [sex, [tint, file]] of Object.entries(warm)) {
-    const { data, info } = await sharp(src(file)).flatten({ background: '#d2a684' }).resize(2048, 2048).linear(tint, [0, 0, 0]).raw().toBuffer({ resolveWithObject: true }), n = info.width, bare = (1520 * n + 2010) * 3; // plain skin colour just above the lettering
-    for (let y = 1524; y < n; y++) for (let x = 1984; x < n; x++) data.copyWithin((y * n + x) * 3, bare, bare + 3);
-    await put(`skin-${sex}`, sharp(data, { raw: info }), { quality: 84 });
-  }
-  // eyes: the light brown iris, darkened to a natural brown; the white of the eye stays
-  { const { data, info } = await sharp(src('eyes/materials/brownlight_eye.png')).flatten({ background: '#cfc8c2' }).resize(512, 512).raw().toBuffer({ resolveWithObject: true });
-    for (let i = 0; i < data.length; i += 3) {
-      const u = (i / 3) % info.width / info.width, v = Math.floor(i / 3 / info.width) / info.height, d = Math.min(Math.hypot(u - 0.7075, v - 0.2475), Math.hypot(u - 0.2925, v - 0.66)), iris = Math.max(0, Math.min(1, (0.123 - d) / 0.012));
-      const L = lum(data[i], data[i + 1], data[i + 2]), want = [L * 190, L * 98, L * 46]; for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - iris) + want[c] * iris;
+  // skin-male and skin-female are not made here: scripts/blender/face.py bakes the models' real faces (brows included) into them
+  // eyes: the light brown iris, a little bigger and darkened to the models' brown
+  { const { data, info } = await sharp(src('eyes/materials/brownlight_eye.png')).flatten({ background: '#cfc8c2' }).resize(1024, 1024).raw().toBuffer({ resolveWithObject: true }), old = Buffer.from(data), n = info.width, R = 118, grow = 1.4;
+    for (const [cx, cy] of [[722, 304], [300, 718]]) for (let y = cy - 260; y < cy + 260; y++) for (let x = cx - 260; x < cx + 260; x++) {
+      const d = Math.hypot(x - cx, y - cy), near = Math.max(0, Math.min(1, (260 - d) / (260 - R * grow))), k = 1 / (1 + (grow - 1) * near); // the white around it moves out with it
+      const at = (Math.round(cy + (y - cy) * k) * n + Math.round(cx + (x - cx) * k)) * 3, to = (y * n + x) * 3, iris = Math.max(0, Math.min(1, (R * grow - d) / 9)), L = Math.min(0.62, lum(old[at], old[at + 1], old[at + 2])), want = [L * 165, L * 92, L * 46];
+      for (let c = 0; c < 3; c++) data[to + c] = old[at + c] * (1 - iris) + want[c] * iris;
     }
     await put('eyes', sharp(data, { raw: info })); }
   const cards = LAB ? [['hair', ['short01', 'short02', 'short03', 'short04', 'ponytail01', 'long01', 'bob01', 'bob02', 'braid01']], ['eyebrows', Array.from({ length: 12 }, (_, i) => `eyebrow0${String(i + 1).padStart(2, '0')}`)], ['eyelashes', ['eyelashes01', 'eyelashes02', 'eyelashes03', 'eyelashes04']]]
-    : [['hair', Object.values(HEAD).map((h) => h.hair)], ['eyebrows', [...new Set(Object.values(HEAD).map((h) => h.brows))]], ['eyelashes', Object.values(HEAD).map((h) => h.lashes)]];
+    : [['hair', Object.values(HEAD).map((h) => h.hair)], ['eyelashes', Object.values(HEAD).map((h) => h.lashes)]];
   // hair: the rim fades out over a few pixels, where the pack's pictures stop dead
   const fade = async (n) => {
-    const S = 1024, { data } = await sharp(src(`hair/${n}/${n}_diffuse.png`)).ensureAlpha().resize(S, S).raw().toBuffer({ resolveWithObject: true }), a = Buffer.alloc(S * S); for (let i = 0; i < S * S; i++) a[i] = data[i * 4 + 3];
-    const wide = await sharp(a, { raw: { width: S, height: S, channels: 1 } }).blur(9).extractChannel(0).raw().toBuffer();
+    const S = 2048, { data } = await sharp(src(`hair/${n}/${n}_diffuse.png`)).ensureAlpha().resize(S, S).raw().toBuffer({ resolveWithObject: true }), a = Buffer.alloc(S * S); for (let i = 0; i < S * S; i++) a[i] = data[i * 4 + 3];
+    const wide = await sharp(a, { raw: { width: S, height: S, channels: 1 } }).blur(18).extractChannel(0).raw().toBuffer();
     for (let i = 0; i < S * S; i++) { const t = Math.max(0, Math.min(1, (wide[i] / 255 - 0.42) / 0.5)), strand = 0.75 + 0.5 * lum(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) * 3; data[i * 4 + 3] = a[i] * Math.min(1, t * t * (3 - 2 * t) * strand); }
     return sharp(data, { raw: { width: S, height: S, channels: 4 } });
   };
   for (const [kind, names] of cards) for (const n of names) await put(n, kind === 'hair' ? await fade(n) : sharp(src(`${kind}/${n}/${n}.png`)).resize(512, 512), { alphaQuality: 90, exact: true });
 
   await normal('trousers-n', suit('male_casualsuit04', 'normal')); await normal('jeans-n', suit('female_casualsuit01', 'normal')); await normal('shirt-n', suit('male_casualsuit01', 'normal'));
-  await normal('striped-shirt-male-n', suit('male_casualsuit03', 'normal')); await normal('striped-shirt-female-n', suit('female_elegantsuit01', 'normal')); await normal('jacket-n', suit('male_casualsuit05', 'normal')); await normal('shorts-n', suit('female_casualsuit02', 'normal')); await normal('lace-up-n', 'clothes/shoes01/shoes01_normal.png', 512);
+  await normal('striped-shirt-male-n', suit('male_casualsuit03', 'normal')); await normal('striped-shirt-female-n', suit('female_elegantsuit01', 'normal')); await normal('jacket-n', suit('male_casualsuit05', 'normal')); await normal('shorts-n', suit('female_casualsuit02', 'normal')); await normal('lace-up-n', 'clothes/shoes01/shoes01_normal.png', 1024);
   await dye('jeans', suit('female_casualsuit01', 'diffuse'), [['female-normal', 'jeans']], { shade: (L) => L / 0.4 });
   await dye('shorts', suit('female_casualsuit02', 'diffuse'), [['female-normal', 'shorts']], { shade: (L) => L / 0.45 });
   await dye('shirt', suit('male_casualsuit01', 'diffuse'), [['male-normal', 'shirt']], { shade: (L) => 1 + (L / 0.29 - 1) * 0.8 });

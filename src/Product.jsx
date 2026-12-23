@@ -16,10 +16,12 @@ const VIEWS = [['front', 'Front'], ['back', 'Back'], ['left', 'Left side'], ['ri
 export default function Product({ id, step, shop }) {
   const product = productOf(id), slot = slotOf(product), { sex, outfit, setOutfit, body, look, status } = shop;
   const item = outfit[slot]?.id === id ? outfit[slot] : null, others = Object.entries(outfit).filter(([s, i]) => s !== slot && i).map(([, i]) => i), shoe = slot === 'shoes';
-  const [view, setView] = useState('front'), [touched, setTouched] = useState(false), viewer = useRef(null);
+  const [view, setView] = useState('front'), [touched, setTouched] = useState(false), [hood, setHood] = useState(false), viewer = useRef(null);
   const best = shoe ? null : recommend(sex, tableOf(product), body), size = item?.size ?? best?.size, fit = shoe ? [] : checkFit(sex, tableOf(product), size, body), onBody = step === 'body';
 
   useEffect(() => { getViewer().then((v) => { viewer.current = v; }, () => {}); }, []);
+  useEffect(() => { getViewer().then((v) => v.setHood(hood), () => {}); return () => { getViewer().then((v) => v.setHood(false), () => {}); }; }, [hood]);
+  useEffect(() => { if (product.kind !== 'hoodie') setHood(false); }, [id]);
   useEffect(() => { setOutfit((o) => (o[slot]?.id === id ? o : { ...o, [slot]: newItem(id, sex) })); }, [id, sex]);
 
   const change = (patch) => setOutfit((o) => ({ ...o, [slot]: { ...(o[slot]?.id === id ? o[slot] : newItem(id, sex)), ...patch } }));
@@ -28,12 +30,13 @@ export default function Product({ id, step, shop }) {
 
   return (
     <main className="product">
-      <section className="stage" aria-label="3D model">
+      <section className="stage" data-kind={product.kind} aria-label="3D model">
         <Stage shop={shop} onView={seen} label={`${sex === 'male' ? 'Male' : 'Female'} model, ${look.height} cm tall, wearing the ${product.name}. Drag or use the arrow keys to rotate.`}>
           {status === 'ready' && !touched && <p className="hint" aria-hidden="true">Drag to rotate</p>}
         </Stage>
         <div className="controls">
           <div role="group" aria-label="Camera angle">{VIEWS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} disabled={status !== 'ready'} onClick={() => viewer.current?.view(v)}>{label}</button>)}</div>
+          {product.kind === 'hoodie' && <div className="hood"><button type="button" aria-pressed={hood} disabled={status !== 'ready'} onClick={() => setHood(!hood)}>Hood up</button></div>}
           <div role="group" aria-label="Rotate and zoom">{[['Rotate left', RotateCcw, (v) => v.turn(-1)], ['Rotate right', RotateCw, (v) => v.turn(1)], ['Zoom out', Minus, (v) => v.zoom(-1)], ['Zoom in', Plus, (v) => v.zoom(1)], ['Reset the view', Maximize, (v) => v.reset()]].map(([label, icon, run]) => <IconButton key={label} label={label} icon={icon} disabled={status !== 'ready'} onClick={() => viewer.current && run(viewer.current)} />)}</div>
         </div>
       </section>

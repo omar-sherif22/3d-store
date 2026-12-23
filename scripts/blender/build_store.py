@@ -4,7 +4,7 @@ import os, sys, json, base64, numpy as np
 from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import importlib, mh; importlib.reload(mh)
+import importlib, mh, hood; importlib.reload(mh)
 
 V3 = os.path.join(os.path.expanduser("~"), "Downloads", "glb-models", "v3")
 BODIES = [a for a in sys.argv[sys.argv.index("--") + 1:]] if "--" in sys.argv else [f"{s}-{k}" for s in ("male", "female") for k in ("normal", "slim", "muscle")]
@@ -165,14 +165,14 @@ def shape_hoodie(body, p, faces, arm, base):
         mid = E + np.outer((q[ring] - E) @ ax, ax); r = q[ring] - mid; q[ring] = mid + r * (1 - 0.14 * smooth01(t[ring], c - 0.035, c + 0.004))[:, None]
     return q, end, hem
 
-def hood_and_pocket(body, shapes, faces, arm):
+def hood_and_pocket(body, shapes, faces, arm, heads):
     """Extra meshes, worked out on each finished shape (arms already down) the same way, so that they follow the weight."""
     base = shapes["base"]
     rings = mh.loops(faces); neck = max(rings, key=lambda r: base[r][:, 2].mean())
     out = []
     # --- hood, lying open on the back ---
     c0 = base[neck].mean(0); ang = np.arctan2(base[neck][:, 0] - c0[0], -(base[neck][:, 1] - c0[1])) # 0 = front, +-pi = back
-    order = np.argsort(ang); neck = np.array(neck)[order]; ang = ang[order]; N, M = 72, 22
+    order = np.argsort(ang); neck = np.array(neck)[order]; ang = ang[order]; N, M = 96, 40
     want = np.linspace(-np.pi, np.pi, N, endpoint=False)
     hi = np.searchsorted(ang, want) % len(ang); lo = hi - 1; gap = (ang[hi] - ang[lo]) % (2 * np.pi); mix = ((want - ang[lo]) % (2 * np.pi)) / np.maximum(gap, 1e-6)
     turn = np.abs(want); back = smooth01(turn, 1.2, 2.7); beside = np.sin(np.clip(turn, 0, np.pi)) ** 2; v = np.linspace(0, 1, M)
@@ -182,18 +182,27 @@ def hood_and_pocket(body, shapes, faces, arm):
         p = shapes[s]; bvh = tree(p, faces); N0 = p[neck[lo]] * (1 - mix)[:, None] + p[neck[hi]] * mix[:, None]
         for _ in range(3): N0 = (np.roll(N0, 1, 0) + 2 * N0 + np.roll(N0, -1, 0)) / 4
         c = N0.mean(0) - [0, 0, 0.09]; E, nE = np.empty_like(N0), np.empty_like(N0)
-        flat = np.linalg.norm((N0 - c)[:, :2], axis=1); lean = np.arctan2(N0[:, 2] - c[2], flat) - (0.20 + 0.16 * beside + 0.95 * back + 0.3 * smooth01(turn, 2.3, 3.1))
+        flat = np.linalg.norm((N0 - c)[:, :2], axis=1); lean = np.arctan2(N0[:, 2] - c[2], flat) - (0.20 + 0.16 * beside + 0.92 * back + 0.42 * smooth01(turn, 2.2, 3.14))
         for k in range(N):
             d = np.array([(N0[k] - c)[0] / flat[k] * np.cos(lean[k]), (N0[k] - c)[1] / flat[k] * np.cos(lean[k]), np.sin(lean[k])])
             hit, nor, _, _ = bvh.ray_cast(Vector(c), Vector(d)); E[k] = np.array(hit); nE[k] = np.array(nor) * (1 if np.array(nor) @ d > 0 else -1)
         for _ in range(4): E = (np.roll(E, 1, 0) + 2 * E + np.roll(E, -1, 0)) / 4; nE = (np.roll(nE, 1, 0) + 2 * nE + np.roll(nE, -1, 0)) / 4
         E = clearance(E, bvh, -0.003, -0.003); up = np.array([0, 0, 1.0])
-        B1 = N0 + np.outer(0.026 + 0.062 * back, up) + (N0 - c) * [1, 1, 0] * (0.05 + 0.25 * back)[:, None]; B2 = E + nE * (0.022 + 0.040 * back)[:, None] + np.outer(0.006 + 0.050 * back, up)
+        B1 = N0 + np.outer(0.030 + 0.040 * back, up) + (N0 - c) * [1, 1, 0] * (0.08 + 0.22 * back)[:, None]; B2 = E + nE * (0.018 + 0.016 * back)[:, None] + np.outer(0.006 + 0.052 * back, up)
         w = v[None, :, None]; g = N0[:, None] * (1 - w) ** 3 + B1[:, None] * 3 * w * (1 - w) ** 2 + B2[:, None] * 3 * w ** 2 * (1 - w) + E[:, None] * w ** 3
+        # it is cloth, not a cushion: a stitched band along the opening, and the sag of its own weight in curved folds
+        flow = np.gradient(g, axis=1); out_n = np.cross(np.roll(g, -1, 0) - np.roll(g, 1, 0), flow); out_n /= np.maximum(np.linalg.norm(out_n, axis=2, keepdims=True), 1e-9); out_n *= np.sign((out_n * (g - c)).sum(2).mean()) 
+        seam = -0.0032 * np.exp(-((v - 0.30) / 0.022) ** 2); swing = np.sin((v[None, :] * 3.1 - 0.55 * np.cos(want)[:, None]) * 2 * np.pi) * smooth01(v, 0.38, 0.6)[None] * smooth01(1 - v, 0, 0.12)[None]
+        pull = np.cos(want * 7)[:, None] * np.exp(-((v - 0.62) / 0.2) ** 2)[None]
+        g = g + out_n * (seam[None] + back[:, None] * (0.0042 * swing + 0.0022 * pull))[..., None]
         inner = np.tile(np.minimum(1, np.sin(np.pi * v) * 2.2), N); keep = np.tile((np.arange(M) < 2) | (np.arange(M) == M - 1), N); g = g.reshape(-1, 3)
         pushed = clearance(g, bvh, 0.011 * inner - 0.003); pushed[keep] = g[keep]; grid[s] = pushed
     hood_f = [[i * M + j, i * M + j + 1, ((i + 1) % N) * M + j + 1, ((i + 1) % N) * M + j] for i in range(N) for j in range(M - 1)]
     out.append(("hood", grid, hood_f, [[[f[k] // M / N, (f[k] % M) / M] for k in range(4)] for f in hood_f]))
+    # --- the same hood, up over the head; the site shows one or the other ---
+    grid = {}
+    for s in SHAPES: grid[s] = hood.lip(hood.up(shapes[s], neck, ang, *heads[s])[0])
+    f = hood.grid_faces(hood.S + hood.LIP); out.append(("hood-up", grid, f, [[[(k % hood.T) / hood.T, (k // hood.T) / (hood.S + hood.LIP)] for k in q] for q in f]))
     # --- two cords hanging from the front of the hood ---
     K, R = 15, 6; grid = {}
     for s in SHAPES:
@@ -223,6 +232,13 @@ def hood_and_pocket(body, shapes, faces, arm):
     pf = [[j * (A + 1) + i, j * (A + 1) + i + 1, (j + 1) * (A + 1) + i + 1, (j + 1) * (A + 1) + i] for j in range(B) for i in range(A)]
     out.append(("pocket", grid, pf, [[[(k % (A + 1)) / A, (k // (A + 1)) / B] for k in f] for f in pf]))
     return out
+
+def head_of(body):
+    """Skin and hair of the head, per shape: what a hood has to go round. The back of long hair goes under the hood: it is left out, and the site hides it."""
+    b = body.b; a = mh.read_asset("hair", SCALP[body.sex]); top = max(b["base"][v][2] for f in body.faces for v in f); skin = [f for f in body.faces if min(b["base"][v][2] for v in f) > top - 0.26]
+    fitted = {s: mh.fit(a, b[s]) for s in SHAPES}; on = b["base"][np.unique(np.concatenate(skin))]; on = on[on[:, 2] > top - 0.17][:, 1]; tuck = (on.min() + on.max()) / 2 + 0.01; nape = tuck if body.sex == "female" else 9
+    faces = skin + [[v + len(b["base"]) for v in f] for f in a["faces"] if max(fitted["base"][v][1] for v in f) < nape]; used = np.unique(np.concatenate(faces)); new = {v: i for i, v in enumerate(used)}
+    faces = [[new[v] for v in f] for f in faces]; return {s: (np.concatenate([b[s], fitted[s]])[used], faces) for s in SHAPES}, tuck
 
 def garment(body, name, spec):
     a = mh.read_asset(spec["kind"], spec["asset"]); full = {s: mh.fit(a, body.b[s]) for s in SHAPES}
@@ -279,21 +295,24 @@ def garment(body, name, spec):
     if spec["layer"] == "shoes": hide |= body.b["base"][:, 2] < top - 0.012 # the whole foot is inside
     parts = [(name, shapes, faces, uv, weights, 0)]
     if spec.get("hoodie"):
-        for k, (n, g, f, t) in enumerate(hood_and_pocket(body, {s: body.posed(shapes[s], weights, s) for s in SHAPES}, faces, arm)): parts.append((n, g, f, t, None, k + 1))
+        heads, extras["tuck"] = head_of(body)
+        for k, (n, g, f, t) in enumerate(hood_and_pocket(body, {s: body.posed(shapes[s], weights, s) for s in SHAPES}, faces, arm, heads)): parts.append((n, g, f, t, None, k + 1))
     meshes = []
     for n, sh, f, t, w, part in parts:
         ar = arm if w is not None else np.zeros(len(sh["base"])); mk = marks(body, base if w is not None else sh["base"], ar)
-        if part == 1: mk[:, 0] = 0.05; mk[:, 2] = -1 # the hood is dyed like the sleeves
-        if part >= 2: mk[:, 0] = np.minimum(mk[:, 0], -0.01)
+        if part <= 2 and part: mk[:, 0] = 0.05; mk[:, 2] = -1 # the hood is dyed like the sleeves
+        if part >= 3: mk[:, 0] = np.minimum(mk[:, 0], -0.01)
         if w is not None and near_neck is not None: mk[:, 3] = near_neck
         if w is not None: mk[ar <= 0.5, 2] = np.minimum(mk[ar <= 0.5, 2], 0.05)
         posed = {s: (body.posed(sh[s], w, s) if w is not None else sh[s]) for s in SHAPES}
+        if spec["layer"] != "shoes" and part != 3: # the fine mesh: four faces for every one, rounded
+            f, t, finer = mh.subdivide(f, t, len(mk)); posed = {s: finer(p) for s, p in posed.items()}; mk = finer(mk, plain=True)
         meshes.append(dict(name=n, faces=f, uv=t, extra={"_FAB": mk[:, :4], "_WAY": mk[:, 4:]}, **posed))
     meshes[0]["extras"] = {**{k: float(v) for k, v in extras.items()}, "hide": base64.b64encode(np.packbits(hide, bitorder="little").tobytes()).decode()}
     write(os.path.join(V3, "raw", body.name), "g-" + name, meshes)
     print("  ", name, sum(len(m["faces"]) for m in meshes), "faces, hides", int(hide.sum()), {k: round(float(v), 3) for k, v in extras.items()})
 
-SCALP = {"male": "short01", "female": "ponytail01"} # the hair picked in build-models.mjs
+SCALP = {"male": "short01", "female": "long01"} # the hair picked in build-models.mjs
 def person(body):
     b = body.b; out = os.path.join(V3, "raw", body.name)
     # how much hair lies over each bit of skin (1 = under it): the site shades the scalp with it, so hair never starts at a hard line

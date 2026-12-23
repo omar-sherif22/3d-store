@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { Menu, ShoppingBag, X } from 'lucide-react';
 import { measure } from './data/body-model.js';
 import { IS_SAMPLE_DATA } from './data/sizes.js';
-import { KINDS, PRODUCTS, kindsFor, productOf, sameKindFor, slotOf } from './data/catalog.js';
+import { KINDS, kindsFor, productOf, sameKindFor } from './data/catalog.js';
 import Home from './Home.jsx';
 import Product from './Product.jsx';
 import Shop from './Shop.jsx';
@@ -13,10 +13,11 @@ import { Segmented, Toast } from './ui.jsx';
 
 const Design = lazy(() => import('./Design.jsx')); // every component in every state, at #/design
 
-// #/  ·  #/shop/<kind>  ·  #/product/<id>  ·  #/product/<id>/body
+// #/  ·  #/stage  ·  #/shop/<kind>  ·  #/product/<id>  ·  #/product/<id>/body
 const readRoute = () => {
   const [page, id, step] = location.hash.replace(/^#\/?/, '').split('/');
   if (page === 'product' && productOf(id)) return { page, id, step };
+  if (page === 'stage') return { page };
   return page === 'shop' ? { page, kind: KINDS[id] ? id : 'all' } : { page: page === 'design' ? 'design' : 'home' };
 };
 
@@ -25,9 +26,7 @@ export default function App() {
   const [sex, setSex] = useState(saved.sex), [bodies, setBodies] = useState(saved.bodies), [bag, setBag] = useState(saved.bag), [bagOpen, setBagOpen] = useState(false);
   const [toast, setToast] = useState(null), [menu, setMenu] = useState(false), [scrolled, setScrolled] = useState(false), say = (kind, text, action) => setToast({ id: Math.random(), kind, text, action });
   const [outfits, setOutfits] = useState(START_OUTFITS), outfit = outfits[sex]; // per model: slot -> { id, color, size, print }; size null = use the recommended one
-  const [active, setActive] = useState(PRODUCTS[0].id); // the piece the home page talks about
   const [started, setStarted] = useState(false), [status, setStatus] = useState('idle'), [dressing, setDressing] = useState(false), [attempt, setAttempt] = useState(0);
-  const picked = sameKindFor(active, sex), talkAbout = outfit[slotOf(productOf(picked))]?.id ?? picked; // what the model really wears
   const productId = route.id && sameKindFor(route.id, sex);
   const look = bodies[sex], body = useMemo(() => measure(sex, look), [sex, look]), here = useRef(route);
 
@@ -35,13 +34,15 @@ export default function App() {
     const go = () => {
       const next = readRoute(), was = here.current; here.current = next; setMenu(false);
       const show = () => { flushSync(() => setRoute(next)); if (next.page !== was.page || next.id !== was.id) scrollTo(0, 0); };
-      if (next.page !== was.page && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(show); else show();
+      const inHome = ['home', 'stage'].includes(next.page) && ['home', 'stage'].includes(was.page); // the name melts into the stage by itself
+      if (next.page !== was.page && !inHome && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(show); else show();
     };
     const roll = () => setScrolled(scrollY > 8);
     addEventListener('hashchange', go); addEventListener('scroll', roll, { passive: true }); roll();
     return () => { removeEventListener('hashchange', go); removeEventListener('scroll', roll); };
   }, []);
-  useEffect(() => { document.title = route.page === 'product' ? `${productOf(productId).name}, Fitting room` : route.page === 'shop' ? 'Shop, Fitting room' : 'Fitting room'; }, [route, productId]);
+  useEffect(() => { document.title = route.page === 'product' ? `${productOf(productId).name}, Try On` : route.page === 'shop' ? 'Shop, Try On' : 'Try On'; }, [route, productId]);
+  useEffect(() => { document.documentElement.dataset.page = route.page; }, [route.page]);
   const saves = useRef(true);
   useEffect(() => { const ok = remember({ sex, bodies, bag }); if (!ok && saves.current && bag.length) { saves.current = false; say('error', 'This browser will not save your bag. It is gone when you close the page.'); } }, [sex, bodies, bag]);
 
@@ -69,6 +70,7 @@ export default function App() {
     setLook: (patch) => setBodies((b) => ({ ...b, [sex]: { ...b[sex], ...patch, known: true } })),
     start: () => setStarted(true), fail: () => setStatus('error'), retry: () => { setStatus('loading'); setAttempt((n) => n + 1); },
   };
+  const home = route.page === 'home' || route.page === 'stage';
   const items = bag.reduce((n, i) => n + i.count, 0);
 
   const note = <Toast toast={toast} onClose={() => setToast(null)} />;
@@ -84,11 +86,11 @@ export default function App() {
         <button type="button" className="icon-button bag-button" aria-label={`Bag, ${items} ${items === 1 ? 'item' : 'items'}`} onClick={() => { setToast(null); setBagOpen(true); }}><ShoppingBag aria-hidden="true" />{items > 0 && <span key={items}>{items}</span>}</button>
         <button type="button" className="icon-button menu-button" aria-label="Menu" aria-expanded={menu} aria-controls="menu" onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}</button>
       </header>
-      {route.page === 'home' && <Home shop={shop} active={talkAbout} setActive={setActive} />}
+      {home && <Home open={route.page === 'stage'} sex={sex} setSex={setSex} look={look} setLook={shop.setLook} body={body} />}
       {route.page === 'shop' && <Shop kind={route.kind} shop={shop} />}
       {route.page === 'product' && <Product id={productId} step={route.step} shop={shop} />}
       {route.page === 'design' && <Suspense fallback={null}><Design say={say} /></Suspense>}
-      {route.page !== 'product' && <footer className="container foot"><Wordmark />{IS_SAMPLE_DATA && <p>Demo store. Names, prices and garment measurements are samples.</p>}</footer>}
+      {!home && route.page !== 'product' && <footer className="container foot"><Wordmark />{IS_SAMPLE_DATA && <p>Demo store. Names, prices and garment measurements are samples.</p>}</footer>}
       <Bag open={bagOpen} onClose={() => setBagOpen(false)} bag={bag} setBag={setBag} sex={sex} onRemove={removeFromBag}>{bagOpen && note}</Bag>
       {!bagOpen && note}
     </>

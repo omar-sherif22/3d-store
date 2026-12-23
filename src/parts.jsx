@@ -6,7 +6,7 @@ import { checkFit, fitNote, recommend } from './fit.js';
 import { colorName, getViewer, newItem, still } from './store.js';
 import { Button, IconButton, SizeResult } from './ui.jsx';
 
-export const Wordmark = () => <a className="wordmark" href="#/"><span aria-hidden="true" />Fitting room</a>;
+export const Wordmark = () => <a className="wordmark" href="#/"><span aria-hidden="true" />TRY ON</a>;
 
 // A small picture of one piece, taken from the 3D model.
 export function Shot({ item, sex, ...rest }) {
@@ -17,7 +17,7 @@ export function Shot({ item, sex, ...rest }) {
 export function Card({ product: p, sex, selected }) {
   const colors = colorsOf(p, sex), href = `#/product/${p.id}`;
   return (
-    <article className="card" data-selected={selected || undefined} data-out={p.soldOut || undefined}>
+    <article className="card" data-kind={p.kind} data-selected={selected || undefined} data-out={p.soldOut || undefined}>
       <span className="card-image"><Shot item={newItem(p.id, sex)} sex={sex} width="640" height="800" loading="lazy" />{p.soldOut && <span className="badge">Out of stock</span>}</span>
       <div className="card-name"><h3><a href={href}>{p.name}</a></h3><span>{price(p.price)}</span></div>
       <p className="small">{p.text}</p>

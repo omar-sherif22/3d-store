@@ -1,66 +1,119 @@
-import { useEffect, useRef } from 'react';
-import { NEW, QUICK, price, productOf, slotOf } from './data/catalog.js';
-import { SCENES, shotAt, visibility } from './film.js';
-import { getViewer, isTrying, newItem, still } from './store.js';
-import { Card, Stage } from './parts.jsx';
-import { Button } from './ui.jsx';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { BODY_LIMITS } from './data/body-model.js';
+import { stageFor } from './data/stage.js';
+import { recommend } from './fit.js';
+import { createInk } from './home/ink.js';
+import './home/home.css';
 
-export default function Home(props) {
-  const { sex, outfit } = props.shop, rack = NEW[sex].map(productOf);
+const loadStage = () => import('./home/stage.js'); // three.js comes with it, so the name can show first
+const KINDS = [['outer', 'Jackets'], ['top', 'Tops'], ['bottom', 'Pants'], ['shoes', 'Shoes']];
+const picture = (p) => `${import.meta.env.BASE_URL}stage/${p.id}-card.webp`;
+
+// Two screens in one: the melting name (#/) and, behind it, the black stage (#/stage).
+export default function Home({ open, sex, setSex, look, setLook, body }) {
+  const ink = useRef(null), inkCanvas = useRef(null), ghost = useRef(null), stage = useRef(null), stageCanvas = useRef(null), cards = useRef(null);
+  const [going, setGoing] = useState(false), [failed, setFailed] = useState(false), [ready, setReady] = useState(false), [fitting, setFitting] = useState(false);
+  const [show, setShow] = useState({ list: stageFor(sex), piece: stageFor(sex)[0], worn: [] }), { list, piece, worn } = show, wearing = worn.includes(piece.id);
+
+  useEffect(() => {
+    try { ink.current = createInk(inkCanvas.current, 'TRY ON', ghost.current); } catch { ink.current = null; } // no WebGL 2: the plain name stays
+    let off = false;
+    loadStage().then(({ createStage }) => { if (off) return; stage.current = createStage(stageCanvas.current, setShow); setReady(true); }).catch(() => !off && setFailed(true));
+    return () => { off = true; ink.current?.destroy(); stage.current?.destroy(); ink.current = stage.current = null; };
+  }, []);
+  useEffect(() => { if (open) { ink.current?.stop(); } else { setGoing(false); ink.current?.start(); } }, [open]);
+  useEffect(() => { if (ready) stage.current.people(sex); }, [ready, sex]);
+  useEffect(() => { if (ready) stage.current.fit(look.height, look.weight); }, [ready, look.height, look.weight]);
+  useEffect(() => {
+    if (!ready) return;
+    if (open) { stage.current.start(); return; }
+    const t = setTimeout(() => stage.current?.pause(), 700); return () => clearTimeout(t); // let the name fade in over it first
+  }, [ready, open]);
+
+  const enter = async (e, who) => {
+    e?.preventDefault?.(); if (going || open) return;
+    if (who) setSex(who); setGoing(true);
+    const r = e?.currentTarget?.getBoundingClientRect?.();
+    await ink.current?.flood(r ? r.left + r.width / 2 : innerWidth / 2, r ? r.top + r.height / 2 : innerHeight / 2);
+    location.hash = '#/stage';
+  };
+  const keys = useRef(null); keys.current = (e) => {
+    if (e.target.closest?.('input, dialog, [role="dialog"], nav')) return;
+    if (!open && (e.key === 'ArrowDown' || e.key === 'PageDown')) enter();
+    if (open && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) stage.current?.move(e.key === 'ArrowRight' ? 1 : -1);
+  };
+  const wheel = useRef(null); wheel.current = (e) => { if (!open && e.deltaY > 0) enter(); };
+  useEffect(() => {
+    const k = (e) => keys.current(e), w = (e) => wheel.current(e);
+    addEventListener('keydown', k); addEventListener('wheel', w, { passive: true });
+    return () => { removeEventListener('keydown', k); removeEventListener('wheel', w); };
+  }, []);
+  useEffect(() => { const el = cards.current?.children[list.indexOf(piece)]; if (el) cards.current.scrollTo({ left: el.offsetLeft - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [piece, list]);
+
   return (
-    <main>
-      <Film {...props} />
-      <section className="container more">
-        <div className="more-head"><h2>New on the rack</h2><Button variant="ghost" href="#/shop">See everything</Button></div>
-        <div className="cards">{rack.map((p) => <Card key={p.id} product={p} sex={sex} selected={isTrying(outfit, sex, p.id)} />)}</div>
+    <main className="tryon">
+      <canvas className="stage-canvas" ref={stageCanvas} aria-hidden="true" />
+      <section className="stage-ui" data-on={open || undefined} data-fitting={fitting || undefined} inert={!open} aria-label="Fitting stage">
+        {fitting ? (
+          <div className="stage-info stage-fit" key="fit">
+            <h2>Make your fit</h2>
+            {[['height', 'Height', 'cm'], ['weight', 'Weight', 'kg']].map(([k, name, unit]) => {
+              const [min, max] = BODY_LIMITS[k];
+              return <label key={k}><span>{name}<output>{look[k]} {unit}</output></span><input type="range" min={min} max={max} value={look[k]} style={{ '--filled': `${((look[k] - min) / (max - min)) * 100}%` }} onChange={(e) => setLook({ [k]: +e.target.value })} /></label>;
+            })}
+            <ul aria-live="polite">
+              {list.filter((p) => worn.includes(p.id)).map((p) => <li key={p.id}><img src={picture(p)} alt="" /><span>{p.name}</span><strong>{p.table ? recommend(sex, p.table, body).size : 'Your usual size'}</strong></li>)}
+            </ul>
+            <div className="stage-actions"><button type="button" className="main" onClick={() => setFitting(false)}>Done</button><button type="button" onClick={() => stage.current.turn()}>Turn around</button></div>
+          </div>
+        ) : (
+        <div className="stage-info" key={piece.id}>
+          <h2>{piece.name}</h2>
+          <p>{failed ? 'The stage could not start on this device. The shop still works.' : piece.text}</p>
+          <div className="stage-actions">
+            <button type="button" className="main" disabled={!ready} onClick={() => stage.current.toggle()}>{wearing ? 'Take it off' : 'Wear it'}</button>
+            <button type="button" disabled={!ready} onClick={() => stage.current.turn()}>Turn around</button>
+            <button type="button" disabled={!ready} onClick={() => stage.current.whole()}>Full look</button>
+          </div>
+          <button type="button" className="stage-make" disabled={!ready} onClick={() => { stage.current.whole(); setFitting(true); }}>Make your fit</button>
+        </div>
+        )}
+        <div className="stage-kinds" role="group" aria-label="Kind of clothes">
+          {KINDS.map(([slot, name]) => { // to the piece being worn, or the first one of that kind
+            const go = list.find((p) => p.slot === slot && worn.includes(p.id)) ?? list.find((p) => p.slot === slot);
+            return <button key={slot} type="button" disabled={!ready} aria-pressed={piece.slot === slot} onClick={() => stage.current.look(go)}>{name}</button>;
+          })}
+        </div>
+        <div className="stage-step" role="group" aria-label="Look through the pieces">
+          <button type="button" aria-label="Previous piece" disabled={!ready} onClick={() => stage.current.move(-1)}><ChevronLeft aria-hidden="true" /></button>
+          <span aria-live="polite">{list.indexOf(piece) + 1} / {list.length}</span>
+          <button type="button" aria-label="Next piece" disabled={!ready} onClick={() => stage.current.move(1)}><ChevronRight aria-hidden="true" /></button>
+        </div>
+        <div className="stage-cards" ref={cards}>
+          {list.map((p) => (
+            <button key={p.id} type="button" disabled={!ready} aria-pressed={worn.includes(p.id)} data-now={p === piece || undefined} onClick={() => stage.current.pick(p)}>
+              <img src={picture(p)} alt="" loading="lazy" /><span>{p.name}</span><small>{worn.includes(p.id) ? 'Wearing' : 'Wear it'}</small>
+            </button>
+          ))}
+        </div>
+        {fitting && <div className="stage-rack" role="group" aria-label="Build the whole outfit">
+          {KINDS.map(([slot, name]) => <div key={slot}><h3>{name}</h3><div>
+            {list.filter((p) => p.slot === slot).map((p) => <button key={p.id} type="button" title={p.name} aria-label={p.name} aria-pressed={worn.includes(p.id)} onClick={() => stage.current.toggle(p, false)}><img src={picture(p)} alt="" /></button>)}
+          </div></div>)}
+        </div>}
+        <p className="stage-hint">Drag to turn the outfit</p>
+      </section>
+
+      <section className="intro" data-off={open || undefined} data-going={going || undefined} inert={open}>
+        <h1>TRY ON</h1>
+        <canvas ref={inkCanvas} aria-hidden="true" />
+        <div className="intro-over">
+          <div><p>Not a photo, a fit.<br />See it on a body like yours.</p><a className="pill" href="#/stage" onClick={enter}>Start fitting <span aria-hidden="true">→</span></a></div>
+          <div className="intro-foot"><a href="#/shop">Shop all</a><nav aria-label="Stage"><a href="#/stage" onClick={(e) => enter(e, 'female')}>Women</a><a href="#/stage" onClick={(e) => enter(e, 'male')}>Men</a></nav></div>
+        </div>
+        <svg ref={ghost} className="ghost" viewBox="0 0 20 24" aria-hidden="true" hidden><path d="M2 1v18l5-4.4 3.4 7.6 3.2-1.4-3.3-7.4 6.7-.6z" /></svg>
       </section>
     </main>
-  );
-}
-
-// The 3D model, with a camera that follows the scroll.
-function Film({ shop, active, setActive }) {
-  const film = useRef(null), texts = useRef([]), { sex, outfit, setOutfit } = shop, product = productOf(active);
-
-  // everything in this section hangs on the scroll position
-  useEffect(() => {
-    let viewer, off = false;
-    const update = () => {
-      const box = film.current.getBoundingClientRect(), p = Math.min(1, Math.max(0, -box.top / (box.height - innerHeight)));
-      viewer?.film(shotAt(p, innerWidth < 820));
-      texts.current.forEach((el, i) => { if (!el) return; const v = visibility(p, SCENES[i]); el.style.opacity = v; el.style.transform = `translateY(${(1 - v) * 24}px)`; el.inert = v < 0.4; });
-    };
-    getViewer().then((v) => { if (!off) { viewer = v; update(); } }, () => {});
-    update(); addEventListener('scroll', update, { passive: true }); addEventListener('resize', update);
-    return () => { off = true; removeEventListener('scroll', update); removeEventListener('resize', update); };
-  }, []);
-
-  const swap = (p) => { setActive(p.id); if (outfit[slotOf(p)]?.id !== p.id) setOutfit((o) => ({ ...o, [slotOf(p)]: newItem(p.id, sex) })); };
-  const text = (i) => ({ ref: (el) => { texts.current[i] = el; }, className: `scene scene-${i}` });
-
-  return (
-      <section className="film" ref={film} aria-label="The collection in 3D">
-        <div className="film-view">
-          <Stage shop={shop} film label={`${sex === 'male' ? 'Male' : 'Female'} model`} />
-          <div {...text(0)}>
-            <div className="hero-title">
-              <h1>See it on your body first.</h1>
-              <p>Give your height and weight, then try every size in 3D.</p>
-              <Button size="lg" href={`#/product/${active}/body`}>Try it on</Button>
-            </div>
-            <div className="hero-product" aria-live="polite" key={active}>
-              <h2>{product.name}</h2><p>{price(product.price)}</p>
-              <a href={`#/product/${active}`}>See the details</a>
-            </div>
-            <div className="thumbs" role="group" aria-label="Try another piece">
-              {QUICK[sex].map(productOf).map((p) => <button key={p.id} type="button" aria-pressed={active === p.id} aria-label={`${p.name}, ${price(p.price)}`} onClick={() => swap(p)}><img src={still(`${sex}-${p.id}`)} alt="" width="64" height="80" /></button>)}
-            </div>
-          </div>
-          <div {...text(1)}><h2>Height and weight. That is all.</h2><p>Pick normal, slim or muscle, and the model takes your shape. No tape measure.</p></div>
-          <div {...text(2)}><h2>Your size, worked out.</h2><p>We match your height and weight to every piece, so you know before you buy.</p></div>
-          <div {...text(3)}><h2>Check the back before you buy.</h2><p>Turn the model any way you like, up close or head to toe.</p></div>
-          <div {...text(4)}><h2>Every piece, on its own.</h2><Button size="lg" variant="secondary" href="#/shop">Shop the collection</Button></div>
-        </div>
-      </section>
   );
 }

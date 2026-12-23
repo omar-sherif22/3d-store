@@ -12,8 +12,9 @@ import { applyMorphs, morphWeights, readBits, subdivide, takeMorphs, uncovered, 
 // sex and body type (as stored, and as the size logic knows them) -> file in public/models, and the folder of its clothes in public/garments
 export const MODEL_FILES = { male: { regular: 'male-normal', slim: 'male-slim', muscular: 'male-muscle' }, female: { regular: 'female-normal', slim: 'female-slim', muscular: 'female-muscle' } };
 const TYPICAL_BMI = { male: { regular: 23, slim: 20, muscular: 25.5 }, female: { regular: 22, slim: 19.5, muscular: 23.5 } }; // the build each file was made at
-const FACES = { male: { hair: 'short01', brows: 'eyebrow001', lashes: 'eyelashes01' }, female: { hair: 'ponytail01', brows: 'eyebrow010', lashes: 'eyelashes02' } }; // pictures in public/looks
-const HAIR = { male: '#ffe9dc', female: '#c9a08a' }, ROOTS = { male: [0.02, 0.025, 0.035], female: [0.075, 0.04, 0.03] }; // tints over the hair pictures; the scalp under them
+const HAIR_END = 1.17, HAIR_IN_HOOD = 1.385; // metres on her body: past the shoulders, or inside the hood
+const FACES = { male: { hair: 'short01', lashes: 'eyelashes01' }, female: { hair: 'long01', lashes: 'eyelashes01' } }; // pictures in public/looks
+const HAIR = { male: '#ffe9dc', female: '#6b5d58' }, ROOTS = { male: [0.02, 0.025, 0.035], female: [0.028, 0.022, 0.022] }; // tints over the hair pictures; the scalp under them
 const VIEWS = { front: 0, left: 90, back: 180, right: -90 }; // degrees around the model; left is the model's own left
 const { clamp, smoothstep, lerp, degToRad: rad, euclideanModulo } = THREE.MathUtils;
 const LEVEL = Math.PI / 2, BASE = import.meta.env?.BASE_URL ?? './';
@@ -77,7 +78,7 @@ function fabric(look) {
 
 export class Viewer {
   constructor() {
-    this.bodies = {}; this.garments = {}; this.looks = {}; this.ready = {}; this.job = 0; this.tall = 1.75; this.wide = 1; this.angle = 0; this.slow = 0; this.shift = { x: 0, y: 0 }; this.snug = 1;
+    this.bodies = {}; this.garments = {}; this.looks = {}; this.ready = {}; this.job = 0; this.tall = 1.75; this.wide = 1; this.angle = 0; this.slow = 0; this.shift = { x: 0, y: 0 }; this.snug = 1; this.hoodUp = false;
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })), canvas = r.domElement; // see-through: the page colour shows behind the model
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
@@ -89,7 +90,7 @@ export class Viewer {
     s.environment = pmrem.fromScene(room, 0.04).texture; s.environmentIntensity = 0.42; pmrem.dispose(); room.dispose();
     this.sky = new THREE.HemisphereLight('#f4f1ec', '#8a7e70', 0.25);
     const key = (this.key = new THREE.DirectionalLight('#fff6ec', 2.3));
-    key.target.position.set(0, 0.9, 0); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
+    key.target.position.set(0, 0.9, 0); key.castShadow = true; key.shadow.mapSize.set(4096, 4096);
     Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 2.2, bottom: -0.4, near: 0.5, far: 9 });
     Object.assign(key.shadow, { bias: -0.0005, normalBias: 0.04, radius: 4 });
     this.fill = new THREE.DirectionalLight('#eef2ff', 0.45);
@@ -113,13 +114,10 @@ export class Viewer {
   // Resolves null when a newer request took over.
   async show(body, outfit) {
     const job = ++this.job, file = MODEL_FILES[body.sex][body.type], h = body.height / 100;
-    const items = Object.entries(outfit ?? {}).filter(([, item]) => item).map(([slot, item]) => ({ slot, item, product: productOf(item.id) }));
-    const [model, ...got] = await Promise.all([this.bodies[file] ??= this.#load(file, body.sex).catch((e) => { delete this.bodies[file]; throw e; }),
-      ...items.map(({ item, product }) => Promise.all([this.#garment(file, body.sex, cutOf(product)), product.looks?.[item.color] && this.look(product.looks[item.color])]))]);
+    const { items, files: [model, ...got] } = await this.prepare(body, outfit);
     if (job !== this.job) return null;
     this.#dress(model, items, got);
-    const w = morphWeights(body.weight / (h * h) - TYPICAL_BMI[body.sex][body.type]);
-    for (const m of [...model.morphs, ...Object.values(model.worn).flatMap((g) => g.morphs)]) if (m.at?.heavy !== w.heavy || m.at.thin !== w.thin) { applyMorphs(m, w); m.at = w; }
+    this.body = body; this.#shape(model, body.weight);
     if (this.model !== model) { if (this.model) this.scene.remove(this.model.group); this.model = model; this.scene.add(model.group); }
     const grown = this.tall !== h || this.wide !== model.width * h * 1.06;
     model.group.scale.setScalar(h); this.tall = h; this.wide = model.width * h * 1.06; this.ready[file] = true;
@@ -127,14 +125,29 @@ export class Viewer {
     return model;
   }
 
+  // Fetch everything an outfit needs, without showing it.
+  async prepare({ sex, type }, outfit) {
+    const file = MODEL_FILES[sex][type], items = Object.entries(outfit ?? {}).filter(([, item]) => item).map(([slot, item]) => ({ slot, item, product: productOf(item.id) }));
+    return { items, files: await Promise.all([this.bodies[file] ??= this.#load(file, sex).catch((e) => { delete this.bodies[file]; throw e; }),
+      ...items.map(({ item, product }) => Promise.all([this.#garment(file, sex, cutOf(product)), product.looks?.[item.color] && this.look(product.looks[item.color])]))]) };
+  }
+  #shape(model, weight) {
+    const { sex, type, height } = this.body, w = morphWeights(weight / (height / 100) ** 2 - TYPICAL_BMI[sex][type]);
+    for (const m of [...model.morphs, ...Object.values(model.worn).flatMap((g) => g.morphs)]) if (m.at?.heavy !== w.heavy || m.at.thin !== w.thin) { applyMorphs(m, w); m.at = w; }
+  }
+  // The home page film: another weight for the person on the stage, for now only.
+  weigh(kilo) { if (this.model && this.body.sex === this.model.sex) this.#shape(this.model, kilo); }
+  // The model turns in from the side the first time it is seen.
+  entrance() { if (this.pose && !this.still) this.pose = { ...this.pose, theta: this.pose.theta - 230, dist: this.pose.dist * 1.5 }; }
+
   async #glb(url) { const list = []; (await loader.loadAsync(BASE + url)).scene.traverse((o) => { if (o.isMesh) list.push(o); }); return list; }
   // A picture from public/looks, loaded once. Dye and normal pictures hold numbers, not colours.
   look(name, plain = false) {
-    return (this.looks[name] ??= pictures.loadAsync(`${BASE}looks/${name}.webp`).then((t) => Object.assign(t, { flipY: false, colorSpace: plain ? THREE.NoColorSpace : THREE.SRGBColorSpace, anisotropy: 8 }), (e) => { delete this.looks[name]; throw e; }));
+    return (this.looks[name] ??= pictures.loadAsync(`${BASE}looks/${name}.webp`).then((t) => Object.assign(t, { flipY: false, colorSpace: plain ? THREE.NoColorSpace : THREE.SRGBColorSpace, anisotropy: 16 }), (e) => { delete this.looks[name]; throw e; }));
   }
 
   async #load(file, sex) {
-    const face = FACES[sex], [list, skin, eyes, hair, brows, lashes] = await Promise.all([this.#glb(`models/${file}.glb`), ...[`skin-${sex}`, 'eyes', face.hair, face.brows, face.lashes].map((n) => this.look(n))]);
+    const face = FACES[sex], [list, skin, eyes, hair, lashes] = await Promise.all([this.#glb(`models/${file}.glb`), ...[`skin-${sex}`, 'eyes', face.hair, face.lashes].map((n) => this.look(n))]);
     const inner = new THREE.Group(), group = new THREE.Group(), model = { file, sex, group, inner, morphs: [], worn: {} };
     const card = (map, soft) => new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.62, metalness: 0, ...(soft ? { transparent: true, depthWrite: false, alphaTest: 0.02 } : { alphaTest: 0.8 }) });
     const add = (geo, material, order = 0) => { const mesh = new THREE.Mesh(geo, material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.renderOrder = order; inner.add(mesh); return mesh; };
@@ -148,13 +161,17 @@ export class Viewer {
         geo.setAttribute('color', new THREE.BufferAttribute(tint, 3)); geo.deleteAttribute('_scalp');
       }
       model.morphs.push(takeMorphs(geo, names));
-      if (o.name === 'body') model.skin = add(geo, new THREE.MeshPhysicalMaterial({ map: skin, vertexColors: true, roughness: 0.58, metalness: 0, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffb59a') }));
+      if (o.name === 'body') model.skin = add(geo, new THREE.MeshPhysicalMaterial({ map: skin, bumpMap: skin, bumpScale: 0.9, vertexColors: true, roughness: 0.58, metalness: 0, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffb59a') }));
       else if (o.name === 'eyes') add(geo, new THREE.MeshStandardMaterial({ map: eyes, roughness: 0.5 })).castShadow = false;
       else if (o.name === 'cornea') add(geo, new THREE.MeshPhysicalMaterial({ color: '#000', transparent: true, blending: THREE.AdditiveBlending, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.5, depthWrite: false }), 1).castShadow = false; // clear, but it catches the light
       else if (/^(hair|short|pony|long|bob|braid)/.test(o.name)) { // drawn twice: the solid part, then the thin ends over it, so the hairline fades out instead of stopping
-        const solid = card(hair), soft = card(hair, true); for (const m of [solid, soft]) m.color.set(HAIR[sex]);
-        add(geo, solid); const ends = add(geo, soft, 2); ends.castShadow = false;
-      } else add(geo, card(o.name === 'brows' ? brows : lashes, true), 1).castShadow = false;
+        const solid = card(hair), soft = card(hair, true), cut = { value: 0 }; // cut: the height her hair ends at, uneven like real ends
+        for (const m of [solid, soft]) { m.color.set(HAIR[sex]); if (sex === 'female') m.onBeforeCompile = (s) => {
+          s.uniforms.uCut = cut; s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vAt; void main() { vAt = position;');
+          s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vAt; uniform float uCut; void main() {').replace('#include <map_fragment>', '#include <map_fragment>\n float strand = fract(sin(floor(vAt.x * 900.) * 12.9898) * 43758.5453); diffuseColor.a *= smoothstep(uCut, uCut + .035, vAt.y - strand * .022 - abs(vAt.x) * .12);');
+        }; }
+        model.hair = { morph: model.morphs.at(-1), tucked: false, cut }; add(geo, solid).castShadow = sex === 'male'; const ends = add(geo, soft, 2); ends.castShadow = false;
+      } else add(geo, card(lashes, true), 1).castShadow = false;
     }
     group.add(inner);
     const box = new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(model.morphs[0].base, 3)), size = box.getSize(new THREE.Vector3()), k = 1 / size.y;
@@ -170,8 +187,8 @@ export class Viewer {
       const mat = look.shoe ? new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: THREE.DoubleSide }) : fabric(look), extras = list[0].userData, u = mat.userData.u;
       if (normalMap) { mat.normalMap = normalMap; mat.normalScale.setScalar(look.depth ?? 1); }
       if (u) { u.uDye.value = dye ?? null; if (extras.cuff !== undefined) { u.uCuff.value = extras.cuff; u.uRib.value = extras.rib; } else if (extras.end !== undefined) u.uTrim.value = extras.end - 0.02; u.uHem.value = extras.hem ?? 0; u.uTop.value = extras.top ?? 9; }
-      const morphs = [], meshes = list.map((o) => { const names = o.morphTargetDictionary, geo = unpack(o); morphs.push(takeMorphs(geo, names)); const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh; });
-      return { cut, meshes, morphs, mat, covers: readBits(extras.hide) };
+      const morphs = [], meshes = list.map((o) => { const names = o.morphTargetDictionary, geo = unpack(o); morphs.push(takeMorphs(geo, names)); const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = o.name; return mesh; });
+      return { cut, tuck: extras.tuck, meshes, morphs, mat, covers: readBits(extras.hide) };
     }).catch((e) => { delete this.garments[key]; throw e; }));
   }
   #dress(model, items, got) {
@@ -184,7 +201,20 @@ export class Viewer {
       if (picture) { if (mat.map !== picture) { mat.map = picture; mat.needsUpdate = true; } return; }
       const u = mat.userData.u; u.uBase.value.set(item.color); u.uAccent.value.set(product.accents?.[item.color] ?? accentOf(item.color)); u.uPat.value = PATTERNS[product.pattern] ?? 0;
     });
+    this.#hood(model);
     if (changed) model.skin.geometry.setIndex(new THREE.BufferAttribute(uncovered(model.skinIndex, model.triangles, 4, Object.values(model.worn).map((g) => g.covers)), 1));
+  }
+
+  // The hood: on the back, or up over the head. Hair behind the ears would stick through a raised hood, so it is tucked in.
+  setHood(up) { this.hoodUp = up; if (this.model) this.#hood(this.model); }
+  #hood(model) {
+    const g = model.worn.top, up = this.hoodUp && g?.tuck !== undefined;
+    for (const m of g?.meshes ?? []) if (m.name === 'hood' || m.name === 'hood-up') m.visible = (m.name === 'hood') !== up;
+    const h = model.hair; if (!h) return; h.cut.value = g?.tuck === undefined ? HAIR_END : HAIR_IN_HOOD; if (h.tucked === up) return; h.tucked = up;
+    const { geo, index, base } = h.morph, out = (v) => base[v * 3 + 2] < -g.tuck || Math.abs(base[v * 3]) > 0.068, a = index.array;
+    if (!up) { geo.setIndex(index); return; }
+    const keep = []; for (let t = 0; t < a.length; t += 3) if (!out(a[t]) && !out(a[t + 1]) && !out(a[t + 2])) keep.push(a[t], a[t + 1], a[t + 2]);
+    geo.setIndex(keep);
   }
 
   // ----- where it is shown -----

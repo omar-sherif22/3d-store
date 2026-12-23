@@ -73,10 +73,11 @@ def subdivide(faces, uv, n):
         for c in range(k):
             nfaces.append([f[c], E(f[c], f[(c + 1) % k]), n + i, E(f[c - 1], f[c])]); nuv.append([t[c], (t[c] + t[(c + 1) % k]) / 2, mid, (t[c - 1] + t[c]) / 2])
     deg_f, deg_e, on_rim = np.bincount(corner_v, minlength=n), np.bincount(pairs.ravel(), minlength=n), np.bincount(pairs[rim].ravel(), minlength=n)
-    def smooth(p):
+    def smooth(p, plain=False): # plain: only the values in between, nothing rounded (for the numbers patterns are drawn from)
         p = np.asarray(p, float); p = p[:, None] if p.ndim == 1 else p
         fp = np.zeros((nf, p.shape[1])); np.add.at(fp, corner_f, p[corner_v]); fp /= size[:, None]
         mid = (p[pairs[:, 0]] + p[pairs[:, 1]]) / 2
+        if plain: return np.concatenate([p, fp, mid])
         ep = np.where(rim[:, None], mid, (mid * 2 + fp[ef[:, 0]] + fp[ef[:, 1]]) / 4)
         F, R, S = np.zeros_like(p), np.zeros_like(p), np.zeros_like(p)
         np.add.at(F, corner_v, fp[corner_f])
