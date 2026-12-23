@@ -120,8 +120,8 @@ def spin(axis, angle):
     x, y, z = axis; K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
     return np.eye(3) + np.sin(angle) * K + (1 - np.cos(angle)) * K @ K
 
-def pose_of(b, shape, out_deg):
-    """Bone -> (rotation, move) that lowers the arms, bends the elbows a little and curls the fingers. `out_deg`: how far the upper arm stands off."""
+def pose_of(b, shape, out_deg, feet):
+    """Bone -> (rotation, move) that lowers the arms, bends the elbows a little, curls the fingers and brings the feet together. `out_deg`: how far the upper arm stands off, `feet`: how far each ankle is from the middle."""
     p, J = b[shape], {n: b[shape][v].mean(0) for n, v in zip(b["joint_names"], b["joint_verts"])}
     about = lambda R, at: (R, at - R @ at)
     mul = lambda A, B: (A[0] @ B[0], A[0] @ B[1] + A[1])
@@ -140,14 +140,21 @@ def pose_of(b, shape, out_deg):
         for n, T in (("shoulder-helper", half), ("upper_arm", up), ("elbow-helper", elbow), ("forearm", fore), ("hand", fore), ("palm", fore)): bones[f"DEF-{n}.{U}"] = T
         bones[f"palm.{U}"] = fore
         across = at(fore, J[f"joint-{s}-finger-5-1"]) - at(fore, J[f"joint-{s}-finger-2-1"])
+        point = lambda f: at(fore, J[f"joint-{s}-finger-{f}-2"]) - at(fore, J[f"joint-{s}-finger-{f}-1"])
         for f, name, bend in ((1, "thumb", (4, 8, 10)), (2, "f_index", (10, 16, 10)), (3, "f_middle", (13, 19, 12)), (4, "f_ring", (16, 22, 13)), (5, "f_pinky", (18, 22, 13))):
-            T = fore
+            T = fore if f == 3 else mul(about(turn(point(f), point(3), 0.3 if f == 1 else 0.7), at(fore, J[f"joint-{s}-finger-{f}-1"])), fore) # a hand at rest does not spread its fingers
             for k in range(3):
                 root, tip = at(T, J[f"joint-{s}-finger-{f}-{k + 1}"]), at(T, J[f"joint-{s}-finger-{f}-{k + 2}"])
                 axis = across - (across @ (tip - root)) * (tip - root) / ((tip - root) @ (tip - root)); axis /= np.linalg.norm(axis)
                 R = spin(axis, np.radians(bend[k]))
                 if ((R @ (tip - root)) - (tip - root))[0] * side > 0: R = R.T # curl towards the thigh
                 T = mul(about(R, root), T); bones[f"DEF-{name}.0{k + 1}.{U}"] = T
+    for s, side in (("l", 1), ("r", -1)): # the whole leg swings in at the hip; the foot stays flat
+        H, A = J[f"joint-{s}-upper-leg"], J[f"joint-{s}-ankle"]; d = A - H; x = side * feet - H[0]; want = np.array([x, d[1], -np.sqrt(d @ d - x * x - d[1] ** 2)])
+        leg, half = about(turn(d, want), H), about(turn(d, want, 0.5), H); foot = (np.eye(3), at(leg, A) - A); U = s.upper()
+        for n in ("thigh", "knee-helper", "shin"): bones[f"DEF-{n}.{U}"] = leg
+        for n in (f"pelvis-helper.{U}", f"pelvis-helper.front.{U}"): bones[f"DEF-{n}"] = half
+        for n in ("foot", "toe"): bones[f"DEF-{n}.{U}"] = foot
     return bones
 
 def bend(p, weights, names, bones):

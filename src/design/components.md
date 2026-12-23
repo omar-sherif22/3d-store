@@ -1,51 +1,29 @@
-# 3D store, component specs
+# TRY ON, the design
 
-Original system for the try-on store. Palette comes from the model photos (warm studio beige, soft blue tee, navy trousers). Icons: Lucide. Font: Manrope (open). Nothing is copied from another brand.
+One look on every page: a black hall, orange rings of light, Outfit, white pills, dark rounded cards. Tokens are in `tokens.css`; nothing else holds a colour. The only light screen is the opening, where the name melts.
 
 Button
-  variants  primary (accent), secondary (surface + border), ghost, danger
-  sizes     sm 32px, md 44px, lg 52px (44px minimum touch target on phones)
-  states    default, hover, active, focus-visible (2px accent ring, 2px offset), disabled, loading
-  tokens    bg accent, text on-accent, radius pill, font sm/600
-  a11y      real button, visible focus, loading keeps its label for screen readers
+  variants  primary (white pill, turns ember on hover), quiet (outline)
+  sizes     sm 44px, md 48px, lg 56px
+  states    hover, active, focus-visible (3px ember ring, 3px offset), disabled
 
-Product card
-  parts     product photo on surface, name, price, colour dots, quick "Try on" button
-  states    default, hover (shadow card), selected (2px accent border), out of stock
-  tokens    bg bg, border border, radius lg, space 16
+Chosen things
+  ember border and a lighter card for a piece that is worn; white fill for a chosen category, size or side
 
-Try-on stage (model viewport)
-  parts     model, rotate controls (left, right), zoom, reset
-  states    loading (skeleton on surface), ready, error (retry button), rotating
-  a11y      arrow keys rotate, buttons have labels, reduced-motion stops auto-rotate
+Card (shop)
+  parts     front picture on a dark card with a glow under it, name, price, one line, "Wear it on the stage"
+  states    hover shows the back, focus-visible
 
-Body panel (height, weight, body type)
-  controls  height slider, weight slider, body type segmented (Slim, Regular, Muscular)
-  states    default, focus-visible, disabled while the model reloads
-  a11y      each control has a label and a live value, segmented control is a radio group
+Stage, `#/stage`
+  left      name and price of the piece being looked at, Wear it, Turn around, Full look, Make your fit
+  right     one row of pieces per category; on phones only the category being looked at
+  rule      arrows and categories browse, they never change what is worn
 
-Size recommendation
-  parts     headline, result chip (S, M, L, XL), "why" line, fit note
-  states    empty (no data yet), result, low confidence
+Fit, `#/fit`
+  left      height, weight, build
+  right     the size of every piece worn, and Add the whole outfit to the bag
+  motion    `src/home/fit-motion.js`, one file, easy to replace
 
-Outfit picker
-  parts     tops row, bottoms row, colour swatches
-  states    default, selected, unavailable
-  tokens    swatch radius pill, selected ring accent
+Bag, toast, menu, filters: dark cards with the same line colour. Toasts leave after 5 seconds and wait while the pointer or the focus is on them.
 
-Cart drawer
-  parts     item rows with thumbnail, size, quantity, total, checkout button
-  states    empty, filled, updating
-
-Form field
-  parts     label, input, helper text, error text
-  states    default, focus (ring accent), error (danger), disabled
-  tokens    border-input, radius md, height 44px
-
-Header, nav
-  parts     logo placeholder, categories, cart button with count
-  states    default, scrolled (border-bottom), mobile menu open
-
-Toast
-  variants  info, success, error
-  a11y      role status, auto-dismiss at 5s, pausable
+Reduced motion: no walking, no sway, no entrance, no transitions.

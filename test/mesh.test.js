@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { applyMorphs, morphWeights, readBits, subdivide, takeMorphs, uncovered, unpack } from '../src/mesh.js';
+import { applyMorphs, morphWeights, readBits, subdivide, takeMorphs, uncovered, unpack } from '../src/three/mesh.js';
 
 test('subdividing makes four triangles for one, keeps morphs and does not open the mesh', () => {
   const geo = new THREE.BoxGeometry(1, 1, 1); // split at every edge, like a UV seam

@@ -1,31 +1,33 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { KINDS, kindsFor, productsFor } from './data/catalog.js';
-import { Card } from './parts.jsx';
-import { isTrying } from './store.js';
-import { Button, Segmented } from './ui.jsx';
+import { KINDS, PRICES, price, stageFor } from './data/stage.js';
+import { picture } from './store.js';
+import { Button } from './ui.jsx';
 
-const SORTS = { featured: null, low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price };
-const go = (kind) => { location.hash = `#/shop${kind === 'all' ? '' : `/${kind}`}`; };
+const SORTS = { featured: ['Featured'], low: ['Price, low to high', (a, b) => PRICES[a.id] - PRICES[b.id]], high: ['Price, high to low', (a, b) => PRICES[b.id] - PRICES[a.id]] };
 
-export default function Shop({ kind: asked, shop: { sex, outfit } }) {
-  const kinds = kindsFor(sex), kind = kinds.some(([id]) => id === asked) ? asked : 'all'; // a section this model has nothing in shows everything
-  const [style, setStyle] = useState('any'), [sort, setSort] = useState('featured');
-  const all = productsFor(sex), patterned = all.some((p) => p.pattern);
-  const list = all.filter((p) => (kind === 'all' || p.kind === kind) && (!patterned || style === 'any' || (style === 'plain') === !p.pattern));
-  if (SORTS[sort]) list.sort(SORTS[sort]);
+export default function Shop({ kind, shop: { sex, outfit, wear } }) {
+  const [sort, setSort] = useState('featured'), at = KINDS.find((k) => k.id === kind);
+  const list = stageFor(sex).filter((p) => !at || p.slot === at.slot); if (SORTS[sort][1]) list.sort(SORTS[sort][1]);
   return (
     <main className="container shop">
-      <h1>{kind === 'all' ? 'Shop' : KINDS[kind].name}</h1>
+      <h1>{at?.name ?? 'Shop all'}</h1>
       <div className="filters">
-        <Segmented label="Type" value={kind} onChange={go} options={[['all', 'All'], ...kinds.map(([id, k]) => [id, k.name])]} />
-        {patterned && <Segmented label="Style" value={style} onChange={setStyle} options={[['any', 'Any style'], ['plain', 'Plain'], ['pattern', 'Patterned']]} />}
-        <label className="sort">Sort by<span><select value={sort} onChange={(e) => setSort(e.target.value)}><option value="featured">Featured</option><option value="low">Price, low to high</option><option value="high">Price, high to low</option></select><ChevronDown aria-hidden="true" /></span></label>
+        <nav className="pills" aria-label="Categories">{[{ id: 'all', name: 'All' }, ...KINDS].map((k) => <a key={k.id} href={k.id === 'all' ? '#/shop' : `#/shop/${k.id}`} aria-current={k.id === kind ? 'page' : undefined}>{k.name}</a>)}</nav>
+        <label className="sort">Sort by<span><select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}</select><ChevronDown aria-hidden="true" /></span></label>
       </div>
-      <h2 className="visually-hidden">Products</h2>
-      <p className="visually-hidden" role="status">{list.length} {list.length === 1 ? 'product' : 'products'}</p>
-      {list.length ? <div className="cards" data-few={list.length < 4 || undefined}>{list.map((p) => <Card key={p.id} product={p} sex={sex} selected={isTrying(outfit, sex, p.id)} />)}</div>
-        : <div className="nothing"><p>Nothing matches these filters.</p><Button variant="secondary" onClick={() => { go('all'); setStyle('any'); }}>Show everything</Button></div>}
+      <p className="visually-hidden" role="status">{list.length} pieces</p>
+      <ul className="cards">{list.map((p) => {
+        const worn = outfit[p.slot] === p.id;
+        return (
+          <li key={p.id} className="card" data-slot={p.slot}>
+            <span className="card-image"><img src={picture(p.id, p.slot === 'shoes' ? 'card' : 'front')} alt="" loading="lazy" /><img src={picture(p.id, 'back')} alt="" loading="lazy" /></span>
+            <div className="card-name"><h2><a href={`#/product/${p.id}`}>{p.name}</a></h2><span>{price(PRICES[p.id])}</span></div>
+            <p>{p.text}</p>
+            <Button size="sm" variant="quiet" href="#/stage" onClick={() => wear(p)} aria-label={worn ? `${p.name}: on the stage now` : `Wear the ${p.name} on the stage`}>{worn ? 'On the stage now' : 'Wear it on the stage'}</Button>
+          </li>
+        );
+      })}</ul>
     </main>
   );
 }

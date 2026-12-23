@@ -4,7 +4,7 @@ import { SIZES, SIZE_NAMES, SIZE_GUIDE, FIT_RANGES } from '../src/data/sizes.js'
 import { DEFAULT_BODY, measure } from '../src/data/body-model.js';
 import { checkFit, fitNote, recommend } from '../src/fit.js';
 
-const KINDS = ['tee', 'longsleeve', 'shirt', 'hoodie', 'jacket', 'pants'], TYPES = ['slim', 'regular', 'muscular'];
+const KINDS = ['tee', 'longsleeve', 'hoodie', 'jacket', 'pants'], TYPES = ['slim', 'regular', 'muscular'];
 const of = (sex, height, weight, type = 'regular', p = 'tee') => recommend(sex, p, measure(sex, { height, weight, type }));
 
 test('every table has every size and every measured area', () => {
