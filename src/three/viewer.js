@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Person } from './person.js';
+import { Pace, ratioFor } from './pace.js';
 import { makeRoom } from './room.js';
 import { personOf } from '../data/people.js';
 
@@ -15,11 +16,10 @@ const { clamp } = THREE.MathUtils, STUDIO = 0.3;
 
 export class Viewer {
   constructor() {
-    Object.assign(this, { people: {}, job: 0, focus: 'all', turned: 0, yaw: 0, spin: 0, near: 1, far: 1, back: 1, shift: [0, 0], walk: 1, sway: 0.3, slow: 0, last: 0, cam: { y: 1, z: 7.5, vy: 0, vz: 0, x: 0, up: 0 }, mouse: { x: 0, y: 0, sx: 0, sy: 0 } });
+    Object.assign(this, { people: {}, job: 0, focus: 'all', turned: 0, yaw: 0, spin: 0, near: 1, far: 1, back: 1, shift: [0, 0], walk: 1, sway: 0.3, pace: new Pace(), last: 0, cam: { y: 1, z: 7.5, vy: 0, vz: 0, x: 0, up: 0 }, mouse: { x: 0, y: 0, sx: 0, sy: 0 } });
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const gl = (this.gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })), canvas = (this.canvas = gl.domElement); canvas.className = 'stage-canvas'; canvas.setAttribute('aria-hidden', 'true');
     gl.setClearColor(0x000000); gl.toneMapping = THREE.NeutralToneMapping; gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
-    this.ratio = Math.min(devicePixelRatio || 1, 1.5);
     const s = (this.scene = new THREE.Scene()), studio = new RoomEnvironment(), pmrem = new THREE.PMREMGenerator(gl); // a soft room all round, so skin and cloth keep their shape on the shaded side
     s.environment = pmrem.fromScene(studio, 0.04).texture; s.environmentIntensity = STUDIO; pmrem.dispose(); studio.dispose();
     this.room = makeRoom(); s.add(this.room.group);
@@ -36,10 +36,12 @@ export class Viewer {
   // ----- who, and what they wear -----
   // look: { sex, who, type, height, weight }; outfit: slot -> piece id. The last request wins, and nothing changes until its files are here. Resolves false when a newer one took over.
   async show(look, outfit) {
+    this.pace.rest();
     const job = ++this.job, who = personOf(look.sex, look.who), key = `${who.id}-${look.type}`;
     const person = await (this.people[key] ??= Person.load(who, look.type).catch((e) => { delete this.people[key]; throw e; }));
     const slots = Object.entries(outfit).filter(([, id]) => id), [, ...got] = await Promise.all([this.#warm(person, [person.group]), ...slots.map(([, id]) => person.garment(id).then((g) => this.#warm(g, g.meshes)))]);
     if (job !== this.job) return false;
+    this.pace.rest();
     const old = this.person, pieces = Object.fromEntries(slots.map(([slot], i) => [slot, got[i]]));
     person.setBody(look);
     if (person === old) { person.wear(pieces, this.calm); return true; }
@@ -75,8 +77,9 @@ export class Viewer {
   pause() { this.live = false; this.gl.setAnimationLoop(null); }
   #size() {
     if (!this.el) return;
-    const w = (this.w = this.el.clientWidth || 1), h = (this.h = this.el.clientHeight || 1), a = w / h;
-    this.gl.setPixelRatio(this.ratio); this.gl.setSize(w, h, false); this.comp.setPixelRatio(this.ratio); this.comp.setSize(w, h); this.camera.aspect = a; this.room.px.value = h * this.ratio * 1.8;
+    const w = (this.w = this.el.clientWidth || 1), h = (this.h = this.el.clientHeight || 1), a = w / h, ratio = ratioFor(this.pace.level, w, h, devicePixelRatio); this.pace.rest();
+    for (const t of [this.comp.renderTarget1, this.comp.renderTarget2]) t.samples = this.pace.level < 2 ? 2 : 4;
+    this.gl.setPixelRatio(ratio); this.gl.setSize(w, h, false); this.comp.setPixelRatio(ratio); this.comp.setSize(w, h); this.camera.aspect = a; this.room.px.value = h * ratio * 1.8;
     this.far = a < 0.75 ? Math.max(1.3, 0.72 / a) : a < 1.35 ? 1.1 : 1;
   }
 
@@ -94,8 +97,8 @@ export class Viewer {
 
   // ----- every frame -----
   #tick(now) {
-    const ms = now - this.last; this.last = now; this.step(Math.min(0.04, ms / 1000 || 0.016)); this.render();
-    if (ms < 200 && (this.slow = this.slow * 0.96 + (ms > 24 ? 0.04 : 0)) > 0.7 && this.ratio > 0.7) { this.ratio *= 0.82; this.slow = 0; this.#size(); } // a weak card gets fewer pixels, never fewer frames
+    const ms = now - this.last; this.last = now; if (this.pace.frame(ms)) this.#size(); // before drawing: a new size empties the canvas
+    this.step(Math.min(0.04, ms / 1000 || 0.016)); this.render();
   }
   render() { this.comp.render(); }
   step(dt) {
@@ -108,7 +111,7 @@ export class Viewer {
     this.camera.setViewOffset(this.w, this.h, -c.x * this.w, c.up * this.h, this.w, this.h); this.camera.position.set(m.sx * 0.35, c.y + 0.12 - m.sy * 0.12, c.z); this.camera.lookAt(0, c.y, 0);
     room.step(dt);
     if (!this.held) { const want = this.turned * Math.PI + Math.sin(room.time.value * 0.5) * this.sway; if (this.calm) this.yaw = want; else { this.spin += ((want - this.yaw) * 30 - this.spin * 9.5) * dt; this.yaw += this.spin * dt; } }
-    const fly = (slot) => { const [a, b] = BAND[slot]; for (let i = 0; i < 3; i++) if (Math.random() < 0.75) room.spark((Math.random() - 0.5) * 0.5, (a + Math.random() * (b - a)) * tall, (Math.random() - 0.5) * 0.35); };
+    const fly = (slot) => { const [a, b] = BAND[slot]; for (let i = 0; i < 3; i++) if (Math.random() < dt * 45) room.spark((Math.random() - 0.5) * 0.5, (a + Math.random() * (b - a)) * tall, (Math.random() - 0.5) * 0.35); };
     const o = this.leaving; if (o) { this.#fade(o, Math.min(1, o.gone.value + dt / 0.5)); o.group.rotation.y = this.yaw; o.step(dt, { walk: this.walk }); fly('body'); if (o.gone.value === 1) { this.scene.remove(o.group); this.leaving = null; } }
     if (!p) return;
     if (!o && p.gone.value > 0) { this.#fade(p, Math.max(0, p.gone.value - dt / 0.8)); fly('body'); }

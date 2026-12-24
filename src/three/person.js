@@ -13,7 +13,7 @@ const { lerp } = THREE.MathUtils, BASE = import.meta.env?.BASE_URL ?? './';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pictures = new THREE.TextureLoader(), looks = {};
 
 const glb = async (url) => { const list = []; (await loader.loadAsync(BASE + url)).scene.traverse((o) => { if (o.isMesh) list.push(o); }); return list; };
-const look = (name) => (looks[name] ??= pictures.loadAsync(`${BASE}looks/${name}.webp`).then((t) => Object.assign(t, { flipY: false, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }), (e) => { delete looks[name]; throw e; }));
+const look = (name) => (looks[name] ??= pictures.loadAsync(`${BASE}looks/${name}.webp`).then((t) => Object.assign(t, { flipY: false, colorSpace: THREE.SRGBColorSpace, anisotropy: 16 }), (e) => { delete looks[name]; throw e; }));
 
 // Anything on the person can burn away. gone: 0 = whole, 1 = not there.
 function burning(mat, gone, key, { vertex = '', begin = '', fragment = '', color = '', light = '', pull = '', uniforms } = {}) {

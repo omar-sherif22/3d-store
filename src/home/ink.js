@@ -1,5 +1,6 @@
 // The opening: a giant black name that melts under the pointer into balloon letters, then floods the screen with black.
 // A small fluid runs on the graphics card; the letters are blown up from any font, so the name can be any short word.
+import{Pace,ratioFor}from'../three/pace.js';
 export function createInk(cv, name, ghost) {
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:true});
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -109,16 +110,17 @@ function place(){if(!letters)return;const{n,pos,wide,px,cols,rows}=letters;const
  const s=Math.min(asp*.962/(hi-lo),.5/letters.cap);letters.fh=C*s;const cy=asp<1?.52:.505;
  letters.box=new Float32Array(48);letters.cell=new Float32Array(48);
  for(let i=0;i<n;i++){letters.box.set([(pos[i][0]-(lo+hi)/2)*s+asp/2,cy,Math.sin(i*2.3+.6)*.07,Math.sin(i*1.9)*.012],i*4);letters.cell.set([i%cols/cols,(rows-1-(i/cols|0))/rows,1/cols,1/rows],i*4)}}
-function size(w,h){cv.width=w;cv.height=h;asp=w/h;const m=q=>Math.max(8,Math.round(q*asp));for(const t of[V,Q,I])if(t)for(const z of[t.a,t.b]){gl.deleteTexture(z.t);gl.deleteFramebuffer(z.f)}if(D){gl.deleteTexture(D.t);gl.deleteFramebuffer(D.f)}
+function size(w,h){cv.width=w;cv.height=h;const was=asp;asp=w/h;if(V&&Math.abs(asp/was-1)<.01){place();return} // sharper or softer only: the ink stays as it is
+ const m=q=>Math.max(8,Math.round(q*asp));for(const t of[V,Q,I])if(t)for(const z of[t.a,t.b]){gl.deleteTexture(z.t);gl.deleteFramebuffer(z.f)}if(D){gl.deleteTexture(D.t);gl.deleteFramebuffer(D.f)}
  V=pair(m(144),144);Q=pair(m(144),144);D=target(m(144),144);I=pair(m(480),480);place()}
 
 const pt={x:.5,y:.5,on:false},last={x:0,y:0,seen:false};let slot=0,styles=[0,1],look=0,far=0,rad=0,lean=[0,0];
 const change=s=>{look=s%5;slot=1-slot;styles[slot]=look;far=0};
 function step(dt){time+=dt;const x=pt.x*asp,y=1-pt.y;if(!last.seen){last.x=x;last.y=y;last.seen=pt.on}
- const dx=x-last.x,dy=y-last.y,len=Math.hypot(dx,dy),sp=len/dt;const want=pt.on?.112*Math.min(1,asp/.85)*Math.min(1,Math.max(0,(sp-.05)/.7)):0;rad+=(want-rad)*(want>rad?.35:.16);const r=rad>.012?rad:0;
+ const dx=x-last.x,dy=y-last.y,len=Math.hypot(dx,dy),sp=len/dt;const want=pt.on?.112*Math.min(1,asp/.85)*Math.min(1,Math.max(0,(sp-.05)/.7)):0;const at=f=>1-(1-f)**(dt*60);rad+=(want-rad)*at(want>rad?.35:.16);const r=rad>.012?rad:0;
  far+=len;if(!pt.auto&&far>1.5*asp)change(look+1);
  const a=[last.x,last.y],b=[x,y],lim=Math.min(1,2.2/Math.max(sp,.01));const push=[dx/dt*lim*.5,dy/dt*lim*.5];
- lean[0]+=((x-asp/2)*.05+push[0]*.02-lean[0])*.08;lean[1]+=((y-.5)*.22+push[1]*.03-lean[1])*.08;
+ lean[0]+=((x-asp/2)*.05+push[0]*.02-lean[0])*at(.08);lean[1]+=((y-.5)*.22+push[1]*.03-lean[1])*at(.08);
  const k={asp,dt,time,a,b};
  pass(P.vel,V.b,{...k,V:V.a,push,rad:r*.8});V.swap();pass(P.div,D,{V:V.a});for(let i=0;i<14;i++){pass(P.prs,Q.b,{Q:Q.a,D});Q.swap()}pass(P.sub,V.b,{V:V.a,Q:Q.a});V.swap();
  pass(P.ink,I.b,{...k,V:V.a,I:I.a,rad:r,slot});I.swap();last.x=x;last.y=y}
@@ -136,10 +138,10 @@ const off=new AbortController(),on=(t,f,o)=>addEventListener(t,f,{signal:off.sig
 let idle=9,tt=0,prev=0,run=false,ready=false,going=null,from=0;
 const move=e=>{if(!run)return;const r=cv.getBoundingClientRect();if(pt.auto||!pt.on){last.seen=false;pt.auto=false}pt.x=(e.clientX-r.left)/r.width;pt.y=(e.clientY-r.top)/r.height;pt.on=true;idle=0};
 on('pointermove',move,{passive:true});on('pointerdown',move,{passive:true});
-const fit=()=>{const q=Math.min(devicePixelRatio||1,1.75);size(Math.round(innerWidth*q),Math.round(innerHeight*q))};
+const pace=new Pace(),fit=()=>{const q=ratioFor(pace.level,innerWidth,innerHeight,devicePixelRatio);pace.rest();size(Math.round(innerWidth*q),Math.round(innerHeight*q))};
 function frame(now){if(!run)return;
  if(going){const u=(now-from)/(still?1:1150);flood=-.2+2.6*Math.max(1,asp/1.6)*u*u*(1.6-.6*u);if(u>=1){draw();run=false;const done=going;going=null;done();return}}
- const dt=Math.min(.05,(now-prev)/1000||.016);prev=now;idle+=dt;const auto=!still&&!going&&idle>4;ghost.toggleAttribute('hidden',!auto);
+ const dt=Math.min(.05,(now-prev)/1000||.016);if(!still&&!going&&pace.frame(now-prev))fit();prev=now;idle+=dt;const auto=!still&&!going&&idle>4;ghost.toggleAttribute('hidden',!auto);
  const k=Math.max(1,Math.round(dt*60));for(let i=0;i<k;i++){if(auto){if(!pt.auto)last.seen=false;tour(tt+dt/k,tt);tt+=dt/k}step(dt/k)}
  if(auto)ghost.style.transform=`translate(${pt.x*innerWidth}px,${pt.y*innerHeight}px)`;draw();requestAnimationFrame(frame)}
 const go=()=>{if(run&&ready){prev=performance.now();requestAnimationFrame(frame)}};

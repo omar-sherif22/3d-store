@@ -1,6 +1,6 @@
 # Step 2 of the models, between dump_bodies.py and build_store.py: python face.py
 # Puts a portrait on a MakeHuman head: the mesh takes the portrait's proportions, the skin picture takes its skin.
-# Landmarks: x and depth below the crown in cm on the "normal" body, against pixels in the 600 px portrait.
+# Landmarks: x and depth below the crown in cm on the "normal" body, against pixels in the portrait at 600 px (the files are 1200).
 import numpy as np,cv2,sys,os,shutil
 HERE=os.path.dirname(os.path.abspath(__file__))
 V3=os.path.expanduser('~/Downloads/glb-models/v3/');SRC=V3+'bodies-plain/';OUT=V3+'bodies/' # the plain heads are kept, so running it again starts from them
@@ -42,7 +42,7 @@ def main(sex):
             hot=np.nonzero(V[:,2]>chin-.05)[0];w=ss(chin-.045,chin+.01,V[hot,2])*(np.abs(V[hot,0])<.16);V[hot[:,None],[0,2]]+=g(V[hot][:,[0,2]])*w[:,None];c[s]=V.astype(c[s].dtype)
         np.savez(OUT+f,**c)
     # skin: every pixel of the skin picture asks where it sits on the head, then where that is in the portrait
-    N=2048;tex=cv2.imread(f'{HERE}/faces/skin-{sex}-plain.webp').astype(np.float32);tri=np.r_[F[:,[0,1,2]],F[:,[0,2,3]]];tuv=np.r_[UV[:,[0,1,2]],UV[:,[0,2,3]]]
+    N=3072;tex=cv2.resize(cv2.imread(f'{HERE}/faces/skin-{sex}-plain.webp'),(N,N),interpolation=cv2.INTER_CUBIC).astype(np.float32);tri=np.r_[F[:,[0,1,2]],F[:,[0,2,3]]];tuv=np.r_[UV[:,[0,1,2]],UV[:,[0,2,3]]]
     head=P[tri][:,:,2].min(1)>top-.27;tri,tuv=tri[head],tuv[head];nor=np.zeros_like(P,dtype=float);fn=np.cross(P[tri[:,1]]-P[tri[:,0]],P[tri[:,2]]-P[tri[:,0]]);[np.add.at(nor,tri[:,j],fn) for j in range(3)];nor/=np.linalg.norm(nor,axis=1,keepdims=True)+1e-12
     if nor[near[0]][1]>0:nor=-nor
     ph=to_photo(P[:,[0,2]]);at=np.zeros((N,N,4),np.float32);have=np.zeros((N,N),bool);val=np.c_[ph,-nor[:,1],P[:,1]]
@@ -51,8 +51,8 @@ def main(sex):
         if abs(ar)<1e-6:continue
         X,Y=np.meshgrid(np.arange(int(x.min())-1,int(x.max())+3),np.arange(int(y.min())-1,int(y.max())+3));w1=((X+.5-x[0])*(y[2]-y[0])-(Y+.5-y[0])*(x[2]-x[0]))/ar;w2=((x[1]-x[0])*(Y+.5-y[0])-(y[1]-y[0])*(X+.5-x[0]))/ar;w0=1-w1-w2;k=(np.minimum(np.minimum(w0,w1),w2)>-.12)&(X>=0)&(Y>=0)&(X<N)&(Y<N)
         k&=~(have[np.clip(Y,0,N-1),np.clip(X,0,N-1)]&(np.minimum(np.minimum(w0,w1),w2)<0));at[Y[k],X[k]]=(w0[...,None]*val[a[0]]+w1[...,None]*val[a[1]]+w2[...,None]*val[a[2]])[k];have[Y[k],X[k]]=True
-    por=cv2.imread(f'{HERE}/faces/{sex}.png')[...,:3];mk=np.zeros(por.shape[:2],np.uint8);cv2.fillPoly(mk,[np.array(FACE[sex])],255);mk[582:]=0;inner=cv2.erode(mk,np.ones((9,9)))
-    big=cv2.resize(por,None,fx=4,fy=4,interpolation=cv2.INTER_LANCZOS4);big=cv2.addWeighted(big,1.35,cv2.GaussianBlur(big,(0,0),3),-.35,0)
+    hi=cv2.imread(f'{HERE}/faces/{sex}.png')[...,:3];por=cv2.resize(hi,(600,600),interpolation=cv2.INTER_AREA);mk=np.zeros(por.shape[:2],np.uint8);cv2.fillPoly(mk,[np.array(FACE[sex])],255);mk[582:]=0;inner=cv2.erode(mk,np.ones((9,9)))
+    big=cv2.resize(hi,(2400,2400),interpolation=cv2.INTER_LANCZOS4);big=cv2.addWeighted(big,1.3,cv2.GaussianBlur(big,(0,0),1.8),-.3,0)
     # tone of plain skin: cheeks and forehead, the middle of it
     lab=cv2.cvtColor(por,cv2.COLOR_BGR2LAB).astype(np.float32);skin=(inner>0)&(lab[...,0]>np.percentile(lab[...,0][inner>0],35));tone=np.median(por[skin],0)
     m=at[...,:2].astype(np.float32);wt=cv2.remap(cv2.GaussianBlur(mk,(0,0),7).astype(np.float32)/255,m[...,0],m[...,1],cv2.INTER_LINEAR,borderValue=0);wt=ss(.35,.95,wt)*ss(.12,.5,at[...,2])*have
@@ -62,7 +62,7 @@ def main(sex):
     pic*=cv2.remap(cv2.GaussianBlur(gain,(0,0),4).astype(np.float32),m[...,0],m[...,1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)[...,None]
     old=np.median(tex[(wt>.9)&(tex.sum(2)>330)],0);body=tex*(tone/old);print('tone',tone,'was',old)
     # the seam: whatever the portrait's edge is off from the skin around it is taken out there, less and less towards the middle of the face
-    m8=lambda a:cv2.resize(a.astype(np.float32),(N//4,N//4),interpolation=cv2.INTER_AREA);bs,ps,ws=m8(body),m8(pic),m8(wt);good=(ws>.02)&(ws<.75)&(ps.mean(2)>78)&(ps[...,2]<1.75*ps[...,1])&(bs[...,2]<1.75*bs[...,1]);D=np.log((bs+4)/(ps+4))*good[...,None];acc=np.zeros_like(D);tot=np.zeros(D.shape[:2],np.float32)
+    m8=lambda a:cv2.resize(a.astype(np.float32),(512,512),interpolation=cv2.INTER_AREA);bs,ps,ws=m8(body),m8(pic),m8(wt);good=(ws>.02)&(ws<.75)&(ps.mean(2)>78)&(ps[...,2]<1.75*ps[...,1])&(bs[...,2]<1.75*bs[...,1]);D=np.log((bs+4)/(ps+4))*good[...,None];acc=np.zeros_like(D);tot=np.zeros(D.shape[:2],np.float32)
     for g,a in((5,1.),(12,.08),(30,.004)):acc+=a*cv2.GaussianBlur(D,(0,0),g);tot+=a*cv2.GaussianBlur(good.astype(np.float32),(0,0),g)
     D=acc/(tot[...,None]+1e-6);D=np.clip(cv2.GaussianBlur(D,(0,0),4),-.4,.5);far=lambda m,r:np.exp(-(cv2.distanceTransform(m.astype(np.uint8),cv2.DIST_L2,5)/r)**1.4)[...,None];up=lambda a:cv2.resize(cv2.GaussianBlur(a,(0,0),2),(N,N),interpolation=cv2.INTER_CUBIC)
     pic=(pic+4)*np.exp(up(D*.55*far(ws>.4,8)))-4;body=(body+4)*np.exp(up(-D*.45*far((ws<=.4),14)))-4
